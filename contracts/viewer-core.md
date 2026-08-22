@@ -1,6 +1,6 @@
 # Contract: viewer-core
 
-**Last Updated:** 2026-08-22 19:15 EDT
+**Last Updated:** 2026-08-22 19:35 EDT
 
 **Owns:** `src/viewer/**`
 **Status:** implemented for the wave 1c slice. Superseded clauses are marked below; where this
@@ -306,9 +306,23 @@ so this is one function with three branches:
    every one of them is identified, from the source's own concept map, and they simply do not share
    slugs with a palette keyed to the Rodero substrate. One grey for all 86 said something false
    about them.
-3. **Not identified at all** — the neutral grey, and nothing else may use it. Rodero's tags 11 to 24
-   are here. Grey means one thing — "we declined to identify this" — and it only means that while
-   nothing else can say it.
+3. **Not identified at all** — the neutral grey, and nothing else may use it. Grey means one thing —
+   "we declined to identify this" — and it only means that while nothing else can say it. *(Updated
+   2026-08-22: Rodero's tags 11 to 24 were the repository's only occupants of this state until an
+   owner decision named all fourteen from the source's own element labels. Nothing is in state
+   three now. The grey is unchanged and stays reserved, because what it communicates depends on
+   being available for the next substrate that genuinely has something nobody has read — not on
+   anything currently using it.)*
+
+**The fourteen atrial inlets take their atrium's colour, in `PALETTE`, and share it deliberately.**
+*(Added 2026-08-22.)* They are the seven openings of the atria — two venae cavae, four pulmonary
+veins, the appendage — each present as an inlet and its border. Fourteen distinct colours do not
+exist in this system and two searches established it: no salt in four thousand lifts the worst
+derived sibling pair above 4.8 dE2000 against a bar of 7.5, and a constrained search of the palette
+found room for two of the fourteen. So each takes its atrium's colour EXACTLY, no new colour value
+enters `PALETTE`, and every tuned separation here is untouched. Two ids on one colour are zero apart
+by construction and by intent, which is why `tests/unit/beamDim.test.ts` measures distinct colours
+rather than ids. The colour says which atrium; the pointer says which vein.
 
 The state comes from `Structure.identified` in the pack, never from whether the palette happens to
 know the slug: those are different questions and conflating them is what produced state 2's problem.

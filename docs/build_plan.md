@@ -1,6 +1,6 @@
 # Build plan — Cardiology app
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-22 19:35 EDT
 
 > **Build specification.** Clinical collaborators are referred to by role, not name. Referenced `research/DR*.md` reports live in the owner's planning folder.
 
@@ -212,8 +212,11 @@ Active, in order:
 
 Also open, arising from the body-context work:
 
-- **F1 needs reauthoring, not migrating.** Its aperture is 66.5 mm inside the thorax; reaching the
-  chest wall would need a 22.19 cm imaging depth, outside adult transthoracic range.
+- ~~**F1 needs reauthoring, not migrating.**~~ **Done, 2026-08-22.** It was withdrawn from
+  `normal-rodero` at v0.1.5 under the probe-contact rule — its transducer measured 66.05 mm off the
+  skin — and REAUTHORED at v0.1.8 once the caval inlets were named. It is now searched through a
+  measured acoustic window in the right 4th intercostal space, on the plane through both caval
+  inlets and the right atrium, with its implied indicator agreeing with the canon's 12:00 exactly.
 - **The composite's cardiothoracic ratio is 0.543** against 0.491 for the source's own native pair.
   Placement is right; the population-average heart is simply 14 mm wider than the heart that chest
   was built around. Not repaired, because repairing it means scaling one of the two.
@@ -224,6 +227,20 @@ Also open, arising from the body-context work:
   `+Z` superior. Both need an evidence-safe migration.
 - **No learner-visible provenance for the body context.** A stale or failed registration falls back
   to model space silently, apart from the chest-load warning.
+- **PROBE HEADS ARE MEASURED BUT NOT OFFERED.** *(New, 2026-08-22.)* The pipeline now tries a ladder
+  of real transducers when the default cannot place a view — adult cardiac phased array at 70
+  degrees, paediatric at 90 and 60, neonatal at 45 — and one view needs it:
+  `normal-vhl-heart0102-chambers`'s apical three-chamber exists only on the neonatal array at 45
+  degrees. The pose records the head, the sector, and its beam and lateral axes in the body frame,
+  and `evidence/acoustic-windows/` records what the default failed with. **The app still offers one
+  probe.** A learner or author cannot pick the transducer a view was placed with, and the app does
+  not say which one it was. That is the deferred work this round set up rather than did.
+  - FOOTPRINT IS THE PIECE THAT IS NOT MODELLED. An aperture in `acoustic_windows.py` is a POINT, so
+    a 20 mm face centred five millimetres from a rib is half on the rib and nothing notices. Every
+    pose now reports its aperture's clearance to the nearest bone and which heads that clearance
+    would admit, so the rule can be written against numbers already measured; enforcing it means
+    modelling the face as a chord on the skin, which is a change to the window SEARCH and not to the
+    probe table.
 
 Deferred to desktop integration/release: clinical review, schema v1 freeze, complete provenance UI,
 supported desktop-browser qualification, full Normal/lesion content, and advancement of `main`.

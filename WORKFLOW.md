@@ -1,6 +1,6 @@
 # Project workflow
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-22 19:35 EDT
 
 How work happens in this repository. Product intent, clinical context, decisions, and progress
 live in the owner's planning folder. Code and executable checks live here.
@@ -33,9 +33,13 @@ separate later design project; retained responsive code and tests are evidence, 
 surface being worked on until the owner is satisfied with it. Build and run
 `npm run dev:authoring` / `npm run build:authoring`. The learner bundle is not deleted and its
 licence and exposure gates — `check:published-packs`, `check:authoring-absent` — keep running and
-keep gating; what stops is developing, polishing and iterating against the learner surface. The two
-builds had begun to blur, and the cost was concrete: an off-skin probe pose is a legitimate
-work-in-progress in authoring and is never acceptable in front of a learner.
+keep gating: since 2026-08-22 they run in CI's `quality` job on every push to `dev` and to `main`
+and on every pull request, after the two build steps because both read `dist/`, as well as in
+`npm run verify:release` and before a `main` deployment. What stops is developing, polishing and
+iterating against the learner surface. The two builds had begun to blur, and the cost was concrete:
+an off-skin probe pose is a legitimate work-in-progress in authoring and is never acceptable in
+front of a learner — which is why, since 2026-08-22, the AUTHORING viewer badges such a pose with
+its measured distance and the learner build carries no such path at all.
 
 The current engine-plus-content-pack split is a useful platform architecture, not an irreversible
 safeguard. Change reversible architecture when build evidence supports it; record the decision once
@@ -93,7 +97,7 @@ review policy, not platform code, decides when `vetted` is truthful.
 - Keep source, licence, attribution, and derivation records for every committed third-party asset.
 - No PHI, patient uploads, secrets, or private collaborator context in the repository.
 - **No imaging view defines the patient frame.** The frame is `+X` patient-left, `+Y` posterior, `+Z` superior, and it comes from a `body-context/v0` registration. `Level` holds body `+Z`. `scripts/check-frame-decoupling.ts` gates this.
-- **The reference chest is scene context, never anatomy.** It is not pickable, not beam-dimmed, not capped by the cutter, and never part of heart bounds, pivot, framing or probe clearance.
+- **The reference chest is scene context, never anatomy.** It is not pickable, not beam-dimmed, not capped by the cutter, and never part of heart bounds, pivot, framing or probe clearance. Its skin answers exactly one question — whether the transducer is ON the patient — and that is not clearance: how close a probe may stand to TISSUE is measured from heart geometry and stays that way.
 - Label synthetic output `Simulated` and unreviewed content `Draft`. A free or arbitrary pose may
   not inherit a saved view's name or review state.
 - Saved imaging views and runtime free poses stay distinct data states so experiments cannot

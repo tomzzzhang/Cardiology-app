@@ -1,6 +1,6 @@
 # Model ingest pipeline
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-22 19:35 EDT
 
 Turns a raw anatomical source into a content pack conforming to schema v0.1, with
 complete provenance.
@@ -102,7 +102,8 @@ validating the input and output boundary. See `evidence/view-candidates/README.m
 | `substrate.py` | The substrate probe: geometry type, wall thickness, interior surfaces. |
 | `ingest.py` | The pipeline, and its CLI. |
 | `vhl_pack.py` | Exact recipe for the one-observer Heart0102 derivative: pinned 384^3 labels to 12 unsmoothed meshes and a 192^3 wall-labelled echo volume. |
-| `acoustic_windows.py` | Probe poses placed on a registered chest wall, through a window measured open against ribs, costal cartilages, sternum, clavicles and lungs. Writes poses into a pack and a survey — failures included — under `evidence/acoustic-windows/`. |
+| `acoustic_windows.py` | Probe poses placed on a registered chest wall, through a window measured open against ribs, costal cartilages, sternum, clavicles and lungs. Tries a ladder of real probe heads when the default adult array cannot place a view, and records which head, which sector and which orientation worked. Writes poses into a pack and a survey — failures included — under `evidence/acoustic-windows/`. |
+| `name_rodero_inlets.py` | One-purpose migration: names `normal-rodero`'s fourteen tagged regions from the source's own element label list, verifying each against the shipped mesh first and refusing rather than writing a name the geometry disagrees with. |
 | `view_candidates.py` | Deterministic first-generation, revision-bound Rodero coordinate evidence; never pack content. |
 | `view_candidates_v2.py` | Current distance/envelope correction pass and source-replay checks for set 002. |
 
