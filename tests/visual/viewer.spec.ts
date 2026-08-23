@@ -1788,7 +1788,7 @@ test('a hint appears only after a pause, and never under the pointer', async ({ 
   await expect(page.getByTestId('hint-card')).toHaveCount(0);
 
   await expect(page.getByTestId('hint-card')).toHaveCount(1, { timeout: 4000 });
-  await expect(page.getByTestId('hint-card')).toHaveText(/cut plane back to their defaults/);
+  await expect(page.getByTestId('hint-card')).toHaveText(/back to the neutral presentation/);
 
   // It must never be the thing under the pointer: a card that intercepted a
   // click would break the control at the moment the learner understood it.
@@ -1801,7 +1801,7 @@ test('a hint appears only after a pause, and never under the pointer', async ({ 
   // never given back would lose its accessible description.
   await page.getByTestId('anatomy-title').hover();
   await expect(page.getByTestId('hint-card')).toHaveCount(0);
-  await expect(control).toHaveAttribute('data-hint', /cut plane back to their defaults/);
+  await expect(control).toHaveAttribute('data-hint', /back to the neutral presentation/);
   await expect(control).not.toHaveAttribute('data-hint-stash', /./);
 
   // A control whose description lives in `title` gets it back verbatim.
@@ -2085,6 +2085,51 @@ test('an explicit Fit frames the chest, and Reset gives the heart back', async (
   await page.waitForTimeout(1200);
   const afterReset = await viewer.screenshot();
   expect(Buffer.compare(afterReset, framedOnChest)).not.toBe(0);
+});
+
+/**
+ * `Reset view` is the CAMERA's *(owner decision, 2026-08-23)*.
+ *
+ * It used to straighten the cut plane too, which made "put the camera back" and
+ * "throw away the cut I turned" one press. Two intentions on one control, and
+ * the cut half is the one nobody asked for: the reason to press it is that the
+ * camera is somewhere unhelpful.
+ *
+ * Run in EXPLORE, because that is where the free plane lives — in Echo the cut
+ * IS the imaging plane and there is no depth to move.
+ */
+test('Reset view moves the camera and leaves the cut exactly where it was', async ({ page }) => {
+  test.slow();
+  await enterExplore(page);
+  await expect(page.getByTestId('cut-enabled')).toBeChecked();
+
+  const box = await panelOrigin(page);
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+  // Push the plane off its default depth, so "unchanged" is a real claim rather
+  // than a value that happened to already be the default.
+  await page.mouse.move(centre.x, centre.y);
+  for (let notch = 0; notch < 8; notch += 1) {
+    await page.keyboard.down('Shift');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Shift');
+  }
+  await expect(page.getByTestId('cut-readout')).not.toContainText('0.0 ');
+  const depth = await page.getByTestId('cut-readout').textContent();
+
+  // And put the camera somewhere it would not rest.
+  await dragFrom(page, await emptySpot(page), 150, 80);
+  await page.waitForTimeout(300);
+  const orbited = await sampleCanvas(page, '.anatomy canvas');
+
+  await page.getByTestId('cut-reset').click();
+  await page.waitForTimeout(1400);
+
+  // The camera really moved …
+  expect(changed(orbited!, (await sampleCanvas(page, '.anatomy canvas'))!))
+    .toBeGreaterThan(orbited!.length * 0.02);
+  // … and the plane is exactly where it was left, to the digit.
+  expect(await page.getByTestId('cut-readout').textContent()).toBe(depth);
 });
 
 test('a chest that fails to load leaves the heart and the echo working', async ({ page }) => {

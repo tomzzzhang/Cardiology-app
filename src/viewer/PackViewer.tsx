@@ -321,6 +321,7 @@ interface ViewerApi {
   setCutterMode: (mode: CutterMode) => number;
   /** A different view of the SAME model: reframe and re-aim, rebuild nothing. */
   setViewIndex: (moveCamera: boolean) => void;
+  /** CAMERA ONLY, back to the neutral presentation. It does not touch the cut. */
   resetCamera: () => void;
   matchEchoOrientation: (frame: ImagingFrame) => void;
   transitionAuthoringPose: (input: {
@@ -330,7 +331,6 @@ interface ViewerApi {
     targetFrame: ImagingFrame;
     moveCamera: boolean;
   }) => void;
-  resetCutPlane: () => void;
   /**
    * AUTHORING ONLY: the camera ray and the model's bounding sphere, in MODEL
    * space.
@@ -2399,12 +2399,6 @@ export default function PackViewer({
         schedule();
         return depth;
       },
-      resetCutPlane: () => {
-        cut.normal.copy(initialCutPlane(pack.interaction?.free_cut).normal);
-        inPlaneU.copy(planeBasis(cut.normal).u);
-        applyCut();
-        schedule();
-      },
       /*
        * AUTHORING ONLY. Folded to `() => null` with the flag off, which drops
        * the body — and with it every reference the authoring modules have into
@@ -3502,24 +3496,29 @@ export default function PackViewer({
           </button>
 
           {/*
-            * THE ESCAPE HATCH, bottom-right of the shelf.
+            * THE ESCAPE HATCH, bottom-right of the shelf — and it is the
+            * CAMERA's *(owner decision, 2026-08-23; design section 9 asked
+            * whether to split it and this is the answer)*.
             *
-            * Renamed, not moved sideways: its hint has always read "Camera and
-            * cut plane back to their defaults", so `Reset` was understating it.
-            * Whether it should be split into a cut reset and a camera reset is
-            * open (design section 9) and is not decided here.
+            * It returns to THE NEUTRAL PRESENTATION, which is where the app
+            * opens, and both read the one definition in
+            * `neutralPresentation.ts` so they cannot disagree.
+            *
+            * It no longer resets the cut plane. A reset that also straightened
+            * the plane made "put the camera back" and "throw away the cut I
+            * turned" one press, which is two different intentions on one
+            * control — and in Echo the plane is not the learner's to reset at
+            * all, because `Recenter` returns the probe and the plane follows
+            * it. What that leaves is a known gap, recorded as
+            * `docs/observations.md` 76: EXPLORE's free plane has no way back,
+            * and inventing one here is not this run's decision.
             */}
           <button
             type="button"
             className="chip shelf__escape"
-            onClick={() => {
-              setCutOffset(cutterMode === 'echo' ? 0 : (pack.interaction?.free_cut?.offset ?? 0));
-              apiRef.current?.resetCutPlane();
-              apiRef.current?.resetCamera();
-              setCutFlipped(apiRef.current?.cutShouldFaceCamera() ?? false);
-            }}
-            data-hint="Camera and cut plane back to their defaults."
-            title="Camera and cut plane back to their defaults."
+            onClick={() => apiRef.current?.resetCamera()}
+            data-hint="Camera back to the neutral presentation. The cut stays where you put it."
+            title="Camera back to the neutral presentation. The cut stays where you put it."
             data-testid="cut-reset"
           >
             Reset view
