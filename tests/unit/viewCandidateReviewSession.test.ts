@@ -133,6 +133,18 @@ describe('view-candidate review session', () => {
     }
   });
 
+  /*
+   * Thirty seconds, not the default five.
+   *
+   * This one test spawns the CLI NINE times, and each spawn is a cold `tsx`
+   * start that type-strips the script and its imports before it does anything.
+   * It runs in about three and a half seconds on a developer machine and it
+   * crossed five on a shared CI runner, which failed a docs-only push with a
+   * timeout that looks like a broken gate and is really a budget set for a test
+   * that does not spawn anything. The alternative — one spawn and nine
+   * assertions against it — is not available: the point of the test is that
+   * each of the nine INVOCATIONS fails closed on its own.
+   */
   it('keeps preview, verification, path containment, and safe replacement fail-closed', () => {
     const checkedBytes = readFileSync(sessionPath, 'utf8');
     const baseArgs = [cliPath, evidencePath, sessionPath, generatedAt];
@@ -207,5 +219,5 @@ describe('view-candidate review session', () => {
     ], { cwd: repoRoot, encoding: 'utf8' });
     expect(v2Check.status, v2Check.stderr).toBe(0);
     expect(v2Check.stdout).toContain('12 Draft test views');
-  });
+  }, 30_000);
 });
