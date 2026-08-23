@@ -30,7 +30,7 @@
  * a modifier ALWAYS zooms, in every mode, and the cutter's modifier-wheel depth
  * control below has to coexist with that.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Pack, ProbePose } from '../schema/packV0.ts';
@@ -280,7 +280,6 @@ export interface AuthoringViewerApi {
   showFullHeart: () => void;
   /** Replace only the working pose. A camera-derived placement leaves the camera alone. */
   setWorkingPose: (pose: ProbePose) => void;
-  setPreventAutoRotation: (prevent: boolean) => void;
 }
 
 interface ViewerApi {
@@ -491,6 +490,33 @@ export default function PackViewer({
    */
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);
   const [poseTransitioning, setPoseTransitioning] = useState(false);
+  /**
+   * PREVENT AUTO-ROTATION — a presentation preference, and it lives here now.
+   *
+   * *(Owner decision, 2026-08-23.)* It used to be a row of the authoring strip,
+   * under a `Mode` label, among the actions that place and store a view. It is
+   * not one of those: it says which way the anatomy faces while a view is
+   * applied, which is the same kind of statement `Level` makes. So it is on the
+   * DISPLAY row beside `Level`, and the strip is left holding only authoring
+   * actions and their state.
+   *
+   * It stays AUTHORING-GATED. The camera move it suppresses is real in both
+   * builds — every view change in Echo glides the camera to face the new plane
+   * — but the learner build is archived, `check:authoring-absent` gates its
+   * label and its dataset out of that bundle, and turning a paused surface's
+   * control on is not a presentation decision to make in passing. The gate is
+   * unchanged and the markers still name it.
+   *
+   * Session-only, off by default, reset on a pack change, and deliberately
+   * absent from every slot and export.
+   */
+  const [preventAutoRotation, setPreventAutoRotation] = useState(false);
+  /*
+   * Read from inside the scene effect's closure, which is built once, so the
+   * value has to reach it through a ref rather than through a dependency.
+   */
+  const preventAuthoringAutoRotationRef = useRef(false);
+  preventAuthoringAutoRotationRef.current = preventAutoRotation;
 
   const onScrubRef = useRef(onScrubChange);
   onScrubRef.current = onScrubChange;
@@ -535,7 +561,6 @@ export default function PackViewer({
   const imagingActiveRef = useRef(imagingActive);
   imagingActiveRef.current = imagingActive;
   const poseTransitioningRef = useRef(false);
-  const preventAuthoringAutoRotationRef = useRef(false);
   const holdRef = useRef<{ delay: number; repeat: number } | null>(null);
   /*
    * The scrub position is read through a ref inside the load effect, not listed
@@ -2950,22 +2975,13 @@ export default function PackViewer({
    */
   const depthLocked = cutterMode === 'echo';
 
-  /**
-   * Unlock the probe from its view's sweep track, or lock it again.
-   *
-   * Unlocking SEEDS from the pose the learner is looking at, so the probe does
-   * not jump at the moment it becomes draggable — the same continuity rule the
-   * cutter's mode switch follows.
-   *
-   * Locking discards the free pose rather than merging it, so the probe returns
-   * to `frameAt(probe, sweep, t)` exactly, for whatever `t` the scrubber holds.
-   * That is the invariant the rest of the app depends on, and it is restored
-   * bit for bit rather than approximately.
+  /*
+   * A different model, or a new revision of the same one, starts on the default
+   * presentation. Keyed on the PACK and not on the view: holding the anatomy
+   * still while saved views come and go is the whole point of the toggle, so a
+   * view change must not clear it.
    */
-  const setPreventAuthoringAutoRotation = useCallback((prevent: boolean) => {
-    if (poseTransitioningRef.current) return;
-    preventAuthoringAutoRotationRef.current = prevent;
-  }, []);
+  useEffect(() => { setPreventAutoRotation(false); }, [gltfUrl, pack.meta.pack_version]);
 
   // A new model or same-id pack revision cannot inherit presentation state.
   useEffect(() => {
@@ -3118,10 +3134,9 @@ export default function PackViewer({
       activatePose: (pose, identity) => activateAuthoringPoseRef.current(pose, identity),
       showFullHeart: () => showFullHeartRef.current(),
       setWorkingPose: (pose) => setWorkingPoseRef.current(pose),
-      setPreventAutoRotation: (prevent) => setPreventAuthoringAutoRotation(prevent),
     });
     return () => onAuthoringApiChange?.(null);
-  }, [status, onAuthoringApiChange, setPreventAuthoringAutoRotation]);
+  }, [status, onAuthoringApiChange]);
 
   /*
    * WHAT AM I LOOKING AT — the CAPTION, and it names the VIEW.
@@ -3468,6 +3483,62 @@ export default function PackViewer({
             />
             Level
           </label>
+
+          {/*
+            * BESIDE `Level`, because it is the same kind of statement: which way
+            * the anatomy faces *(owner decision, 2026-08-23; it used to sit in
+            * the authoring strip under a `Mode` label, among the actions that
+            * place and store a view)*.
+            *
+            * AUTHORING-GATED, and this is not the runtime-conditional control
+            * the fixed-row rule forbids sharing a wrap line: `AUTHORING_ENABLED`
+            * is a build constant, so the row has the same contents for the whole
+            * life of the page and nothing moves under the hand. In the learner
+            * bundle the branch, its label and its dataset are eliminated
+            * entirely, which is what `check:authoring-absent` asserts.
+            *
+            * **Labelled `Hold`, and the full name is in the hint.** The row has
+            * 60 px free in Echo, where the panel is half the stage; a checkbox
+            * chip reading `Prevent auto-rotation` is 166 px with its gap, and it
+            * pushed `Reset view` clean off the end of a row that clips. There is
+            * nowhere to take 106 px from: `DISPLAY` needs its whole 46 px gutter
+            * — the shorter `PROBE` is why the echo panel's row could narrow to
+            * 36 — and the escape hatch cannot leave the flow without the row
+            * needing the same width back as padding. So the WORDS moved to the
+            * hint, the title and the accessible name, all three of which still
+            * say `Prevent auto-rotation`. Measured, not judged by eye:
+            * `docs/observations.md` 76 carries the numbers.
+            *
+            * A two-state chip rather than a checkbox, because a checkbox costs
+            * 18 px of box that this row does not have — the same form the Cut
+            * row's `cutter-mode` chip used, with `role="switch"` so it announces
+            * as the toggle it is.
+            */}
+          {AUTHORING_ENABLED && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preventAutoRotation}
+              aria-label="Prevent auto-rotation"
+              className={preventAutoRotation ? 'chip chip--on' : 'chip'}
+              data-prevent-auto-rotation={preventAutoRotation ? 'true' : 'false'}
+              // Never mid-transition: the clock that is running owns the camera,
+              // and changing the policy under it lands somewhere neither setting
+              // asked for.
+              disabled={poseTransitioning || status !== 'ready'}
+              onClick={() => setPreventAutoRotation((held) => !held)}
+              data-hint={'Prevent auto-rotation: applying a saved view moves the probe without '
+                + 'turning the anatomy.'}
+              title={
+                'Prevent auto-rotation. Keep the current anatomy angle while saved views move '
+                + 'the probe, cut plane and live echo. Manual camera controls remain available. '
+                + 'Authoring build only.'
+              }
+              data-testid="authoring-prevent-auto-rotation"
+            >
+              Hold
+            </button>
+          )}
 
           {/* CAMERA ONLY. It turns the model to face the echo's imaging plane
               and does not touch the wedge, the selected view, or anything in

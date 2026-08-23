@@ -89,8 +89,6 @@ export interface AuthoringControlsProps {
   transitioning?: boolean;
   /** Populated views cannot be applied until the model and transition clock exist. */
   ready?: boolean;
-  /** Publish the authoring-only automatic-camera policy to the viewer. */
-  onPreventAutoRotationChange: (prevent: boolean) => void;
   /** Replace the working pose from a stored view and face its imaging plane. */
   onActivatePose: (pose: ProbePose, view: AuthoringViewIdentity) => void;
   /** Clear the applied imaging view and return to the unobstructed anatomy presentation. */
@@ -116,7 +114,6 @@ export default function AuthoringControls({
   packId, packVersion, packSchemaVersion, seeds, template, standoffOverrideMm,
   activeSlotId, onActiveSlotIdChange, saved, onStoreChanged,
   readAnchor, currentPose, transitioning = false, ready = true,
-  onPreventAutoRotationChange,
   onActivatePose, onShowFullHeart, onPose,
 }: AuthoringControlsProps) {
   const setActiveSlotId = onActiveSlotIdChange;
@@ -126,8 +123,6 @@ export default function AuthoringControls({
   const [confirming, setConfirming] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  /** Session-only presentation preference; deliberately absent from slot/export state. */
-  const [preventAutoRotation, setPreventAutoRotation] = useState(false);
 
   const slots = mergeSlots(seeds, saved);
   const active = activeSlotId === ''
@@ -150,11 +145,6 @@ export default function AuthoringControls({
     setProblem(null);
     setNotice(null);
   }, [packId, seeds]);
-
-  useEffect(() => {
-    setPreventAutoRotation(false);
-    onPreventAutoRotationChange(false);
-  }, [packId, packVersion, onPreventAutoRotationChange]);
 
   // An armed overwrite cannot survive into an unauthored transition frame.
   useEffect(() => {
@@ -394,7 +384,6 @@ export default function AuthoringControls({
       className="authoring"
       data-testid="authoring-controls"
       data-pack={packId}
-      data-prevent-auto-rotation={preventAutoRotation ? 'true' : 'false'}
     >
       {/*
         * WHICH VIEW is no longer asked here. The band above the stage is the
@@ -408,31 +397,14 @@ export default function AuthoringControls({
         <span>{state}</span>
       </p>
 
-      {/* Presentation only: the stored pose still moves; the anatomy camera does not. */}
-      <div className="authoring__row">
-        <span className="authoring__label">Mode</span>
-        <label
-          className="authoring__toggle"
-          data-hint="Applying a saved view moves the probe without turning the anatomy."
-          title={
-            'Keep the current anatomy angle while saved views move the probe, cut plane, '
-            + 'and live echo. Manual camera controls remain available.'
-          }
-        >
-          <input
-            type="checkbox"
-            checked={preventAutoRotation}
-            onChange={(event) => {
-              const prevent = event.target.checked;
-              setPreventAutoRotation(prevent);
-              onPreventAutoRotationChange(prevent);
-            }}
-            disabled={transitioning || !ready}
-            data-testid="authoring-prevent-auto-rotation"
-          />
-          Prevent auto-rotation
-        </label>
-      </div>
+      {/*
+        * `Prevent auto-rotation` used to be here, under a `Mode` label. It is a
+        * PRESENTATION preference — it says which way the anatomy faces, not
+        * what a view is — so it moved to the anatomy panel's DISPLAY row beside
+        * `Level` *(owner decision, 2026-08-23)*. Nothing on this strip is a
+        * presentation preference any more: everything left is an authoring
+        * ACTION or the state of one.
+        */}
 
       {/* 2. PLACE the probe. Acts on the PROBE, not on the view above. */}
       <div className="authoring__row">

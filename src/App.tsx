@@ -1012,8 +1012,6 @@ export default function App() {
                           currentPose={freePose}
                           transitioning={viewTransition.active}
                           ready={authoringApi !== null}
-                          onPreventAutoRotationChange={(prevent) =>
-                            authoringApi?.setPreventAutoRotation(prevent)}
                           onActivatePose={(pose, identity) =>
                             authoringApi?.activatePose(pose, identity)}
                           onShowFullHeart={showFullHeart}
