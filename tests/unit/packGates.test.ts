@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { validatePack } from '../../src/schema/validate.ts';
-import { topologyIsClean, type Pack } from '../../src/schema/packV0.ts';
+import { describeViewCounts, topologyIsClean, type Pack } from '../../src/schema/packV0.ts';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const packsDir = join(repoRoot, 'public', 'packs');
@@ -149,6 +149,45 @@ describe('the pack declares the hierarchy, and the engine is told nothing', () =
     for (const { id, pack } of everyPack()) {
       if (id === 'anatomy-bodyparts3d-heart' || id === 'stub') continue;
       expect(pack.meshes.structures.every((s) => s.parent === null), id).toBe(true);
+    }
+  });
+});
+
+/**
+ * One sentence for how many views a pack has, derived from the pack.
+ *
+ * Two places on one screen said "13" and "twelve" about `normal-rodero`, and
+ * both were right about a different question: it has twelve canon views and the
+ * pose its ingest wrote. The count is now derived in one place, so the way to
+ * make them disagree again is to write a second one.
+ */
+describe('describeViewCounts', () => {
+  it('separates the canon families from the ones that name themselves', () => {
+    const rodero = everyPack().find((entry) => entry.id === 'normal-rodero');
+    expect(rodero, 'normal-rodero is the selected substrate and must be on disk').toBeDefined();
+    expect(describeViewCounts(rodero!.pack)).toBe('12 canon + 1 ingest');
+  });
+
+  it('says something true about every pack in the repository', () => {
+    for (const { id, pack } of everyPack()) {
+      const described = describeViewCounts(pack);
+      if (pack.views.length === 0) {
+        expect(described, id).toBe('none');
+        continue;
+      }
+      // Whatever the phrasing, the numbers in it add up to the views there are.
+      const total = [...described.matchAll(/(\d+)/g)]
+        .reduce((sum, match) => sum + Number(match[1]), 0);
+      expect(total, `${id}: ${described}`).toBe(pack.views.length);
+    }
+  });
+
+  it('never counts an ingest reference pose as canon', () => {
+    for (const { id, pack } of everyPack()) {
+      const ingest = pack.views.filter((view) => view.family === 'INGEST').length;
+      const described = describeViewCounts(pack);
+      if (ingest > 0) expect(described, id).toContain(`${ingest} ingest`);
+      else expect(described, id).not.toContain('ingest');
     }
   });
 });

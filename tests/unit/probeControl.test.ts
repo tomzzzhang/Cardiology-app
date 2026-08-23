@@ -15,11 +15,16 @@ import { describe, expect, it } from 'vitest';
 import type { ProbePose, Sweep } from '../../src/schema/packV0.ts';
 import { frameAt, imagingFrame, poseAt } from '../../src/echo/probeFrame.ts';
 import {
+  SWEEP_HOME_T,
   SWEEP_STEP,
+  atSweepHome,
   probeTravelPath,
   steppedT,
+  sweepHomeT,
+  sweepPositionOf,
   sweepStepT,
 } from '../../src/viewer/probeControl.ts';
+import { nudgedPose } from '../../src/viewer/freeProbe.ts';
 
 function probe(overrides: Partial<ProbePose> = {}): ProbePose {
   return {
@@ -158,5 +163,104 @@ describe('probeTravelPath — what the camera has to fit', () => {
   it('gives a sweepless view one point rather than none', () => {
     // A probe that does not move is still a probe the camera has to fit.
     expect(probeTravelPath(probe(), undefined)).toHaveLength(1);
+  });
+});
+
+/**
+ * Where a view sits on its own sweep, and how to find a pose on it again.
+ *
+ * The two halves of one fact. `sweepHomeT` says which scrub position renders
+ * the pose the pack authored; `sweepPositionOf` inverts `poseAt` and says
+ * which scrub position renders any given pose, or that none does. Both existed
+ * as an assumption before they existed as code — the assumption being that a
+ * sweep is symmetric about its view — and two of `normal-rodero`'s four sweeps
+ * are not.
+ */
+describe('sweepHomeT — the view is where the offset is zero, not where the middle is', () => {
+  it('is the middle for a symmetric range, which is what the flat constant assumed', () => {
+    expect(sweepHomeT(TILT)).toBeCloseTo(SWEEP_HOME_T, 12);
+  });
+
+  it('is 0.45 for B1, whose tilt runs -18 to 22 degrees', () => {
+    const b1 = { ...TILT, range: { from: -18, to: 22, unit: 'deg' } } as Sweep;
+    expect(sweepHomeT(b1)).toBeCloseTo(0.45, 12);
+    // And the pose there really is the authored one, to the bit that matters.
+    const at = poseAt(probe(), b1, sweepHomeT(b1));
+    expect(at.beam_axis).toEqual(probe().beam_axis);
+  });
+
+  it('is 0 for C2, whose translation starts at the authored level', () => {
+    // The middle of a 0..79.7 mm translation is forty millimetres from the
+    // level the parasternal short axis is named for.
+    const c2 = { ...TRANSLATE, range: { from: 0, to: 79.7, unit: 'mm' } } as Sweep;
+    expect(sweepHomeT(c2)).toBe(0);
+    expect(poseAt(probe(), c2, 0.5).origin[1]).toBeCloseTo(39.85, 9);
+  });
+
+  it('falls back to the middle with no sweep and with a degenerate range', () => {
+    expect(sweepHomeT(undefined)).toBe(SWEEP_HOME_T);
+    expect(sweepHomeT({ ...TILT, range: { from: 7, to: 7, unit: 'deg' } } as Sweep))
+      .toBe(SWEEP_HOME_T);
+  });
+
+  it('clamps a range that never reaches the authored pose', () => {
+    expect(sweepHomeT({ ...TILT, range: { from: 10, to: 30, unit: 'deg' } } as Sweep)).toBe(0);
+    expect(sweepHomeT({ ...TILT, range: { from: -30, to: -10, unit: 'deg' } } as Sweep)).toBe(1);
+  });
+
+  it('is what "at home" means, per sweep', () => {
+    const b1 = { ...TILT, range: { from: -18, to: 22, unit: 'deg' } } as Sweep;
+    expect(atSweepHome(0.45, b1)).toBe(true);
+    expect(atSweepHome(0.5, b1)).toBe(false);
+    expect(atSweepHome(0.5, undefined)).toBe(true);
+  });
+});
+
+describe('sweepPositionOf — the inverse of poseAt, and it refuses to guess', () => {
+  it('recovers every t it was given, on both sweep modes', () => {
+    for (const sweep of [TILT, TRANSLATE]) {
+      for (let i = 0; i <= 20; i += 1) {
+        const t = i / 20;
+        const found = sweepPositionOf(poseAt(probe(), sweep, t), probe(), sweep);
+        expect(found, `${sweep.mode} at ${t}`).not.toBeNull();
+        expect(found!).toBeCloseTo(t, 9);
+      }
+    }
+  });
+
+  it('refuses a pose the sweep cannot reach', () => {
+    // Rolled about the beam: a tilt turns about the lateral axis and can never
+    // produce this, however far it is scrubbed.
+    const rolled = nudgedPose(probe(), 'rotate', 12);
+    expect(sweepPositionOf(rolled, probe(), TILT)).toBeNull();
+  });
+
+  it('refuses a translation off the sweep’s own line', () => {
+    const sideways = { ...probe(), origin: [10, 20, 100] } as ProbePose;
+    expect(sweepPositionOf(sideways, probe(), TRANSLATE)).toBeNull();
+    const along = { ...probe(), origin: [0, 20, 100] } as ProbePose;
+    expect(sweepPositionOf(along, probe(), TRANSLATE)).toBeCloseTo(0.25, 9);
+  });
+
+  it('refuses a t outside the authored range rather than extrapolating', () => {
+    const short = { ...TILT, range: { from: -5, to: 5, unit: 'deg' } } as Sweep;
+    const wide = poseAt(probe(), TILT, 1);
+    expect(sweepPositionOf(wide, probe(), short)).toBeNull();
+  });
+
+  it('answers for a view with no sweep at all, by identity only', () => {
+    expect(sweepPositionOf(probe(), probe(), undefined)).toBe(SWEEP_HOME_T);
+    expect(sweepPositionOf(nudgedPose(probe(), 'fan', 3), probe(), undefined)).toBeNull();
+  });
+
+  it('refuses a pose whose fan or display convention differs, wherever it points', () => {
+    // The same aperture and the same axes are not the same view: depth, focus,
+    // angle and the categorical display fields all change the image.
+    const deeper = { ...probe(), fan: { angle_deg: 90, depth_cm: 18, focus_cm: 5 } } as ProbePose;
+    expect(sweepPositionOf(deeper, probe(), TILT)).toBeNull();
+    const flipped = {
+      ...probe(), display: { vertex: 'up', flip_lr: false, marker_side: 'right' },
+    } as ProbePose;
+    expect(sweepPositionOf(flipped, probe(), TILT)).toBeNull();
   });
 });
