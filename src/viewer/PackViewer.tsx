@@ -489,10 +489,6 @@ export default function PackViewer({
    * number is measured. `setCutLimit` stays only as the signal that the model
    * has been measured.
    */
-  /** Explore has no probe to sync to, so the cutter is forced free there. */
-  const [cutterMode, setCutterModeState] = useState<CutterMode>(
-    mode === 'explore' || !imagingActive ? 'free' : 'echo',
-  );
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);
   const [poseTransitioning, setPoseTransitioning] = useState(false);
 
@@ -2764,7 +2760,6 @@ export default function PackViewer({
     if (!imagingActive || mode !== 'echo' || status !== 'ready') return;
     cutSeededRef.current = true;
     const adopted = apiRef.current?.setCutterMode('echo');
-    setCutterModeState('echo');
     if (adopted !== undefined) setCutOffset(adopted);
     setCutEnabled(true);
   }, [gltfUrl, imagingActive, mode, pack, status]);
@@ -2854,10 +2849,8 @@ export default function PackViewer({
     apiRef.current?.setHorizonLock(mode === 'echo' && horizonLock);
   }, [horizonLock, mode, status]);
 
-  // Explore has no probe, so it has nothing to sync a cut plane to.
   useEffect(() => {
     apiRef.current?.setMode(mode);
-    if (mode === 'explore') setCutterModeState('free');
   }, [mode, status]);
 
   useEffect(() => {
@@ -2919,13 +2912,43 @@ export default function PackViewer({
   }, [imagingEchoMode, skinMeasurable, freePose, view, scrub, modelToBody]);
 
   /**
+   * WHICH PLANE THE CUT FOLLOWS IS NOT A CHOICE — it is which mode you are in.
+   *
+   * *(Owner decision, 2026-08-23. Supersedes the two-state `cutter-mode` chip,
+   * which superseded the two radios, which superseded the one-shot align
+   * bridge.)* **The free plane is EXPLORE's.** In Echo the cut is always the
+   * imaging plane: that is the whole relationship the mode exists to show, and
+   * a control that could break it was offering to make the picture beside the
+   * echo stop being a picture of the echo.
+   *
+   * So it is derived rather than held. There is no state to get out of step
+   * with the mode, and the round trip Echo → Explore → Echo cannot land back in
+   * Echo with a free plane, which is what the held version did: `setMode`
+   * forced `free` on the way out and nothing set `echo` on the way back.
+   *
+   * With no view selected there is no imaging plane to follow, so the cutter is
+   * free there too — in Echo as well as Explore. That is not a third mode; it
+   * is the absence of the thing Echo's cut follows.
+   */
+  const cutterMode: CutterMode = imagingEchoMode ? 'echo' : 'free';
+
+  /*
+   * And it reaches the scene from one place. `setCutterMode` returns the depth
+   * the readout should now show and is a no-op when the mode is unchanged, so
+   * this is safe to run on every mode and view change.
+   */
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const adopted = apiRef.current?.setCutterMode(cutterMode);
+    if (adopted !== undefined) setCutOffset(adopted);
+  }, [cutterMode, status]);
+
+  /**
    * In Echo plane mode the cut IS the imaging plane, so there is no depth to
-   * choose: the slider is disabled rather than removed, so the control the
-   * learner will look for is where they left it and its state says why it does
-   * nothing. The Cut checkbox stays live in both modes — turning the cut off to
+   * choose. The Cut checkbox stays live in both modes — turning the cut off to
    * see the whole heart WITH the echo fan on it is a thing worth doing.
    */
-  const depthLocked = imagingEchoMode && cutterMode === 'echo';
+  const depthLocked = cutterMode === 'echo';
 
   /**
    * Unlock the probe from its view's sweep track, or lock it again.
@@ -2962,7 +2985,6 @@ export default function PackViewer({
       apiRef.current?.setImagingActive(true, false);
       if (mode === 'echo') {
         const adopted = apiRef.current?.setCutterMode('echo');
-        setCutterModeState('echo');
         if (adopted !== undefined) setCutOffset(adopted);
         setCutEnabled(true);
         apiRef.current?.setCut({
@@ -2984,7 +3006,6 @@ export default function PackViewer({
     freePoseRef.current = null;
     onFreePoseRef.current?.(null);
     setCutEnabled(false);
-    setCutterModeState('free');
     const adopted = apiRef.current?.setCutterMode('free');
     if (adopted !== undefined) setCutOffset(adopted);
     apiRef.current?.setImagingActive(
@@ -3101,12 +3122,6 @@ export default function PackViewer({
     });
     return () => onAuthoringApiChange?.(null);
   }, [status, onAuthoringApiChange, setPreventAuthoringAutoRotation]);
-
-  const chooseCutterMode = (next: CutterMode) => {
-    const adopted = apiRef.current?.setCutterMode(next);
-    setCutterModeState(next);
-    if (adopted !== undefined) setCutOffset(adopted);
-  };
 
   /*
    * WHAT AM I LOOKING AT — the CAPTION, and it names the VIEW.
@@ -3342,43 +3357,27 @@ export default function PackViewer({
           </button>
 
           {/*
-            * WHAT THE PLANE FOLLOWS, as a two-state chip.
+            * WHAT THE PLANE FOLLOWS — stated, never chosen.
             *
-            * Section 7 lists `cutter-mode` among the four controls the design
-            * has no home for, and proposes exactly this. It is a cut control:
-            * `Echo plane` holds the plane on the view's imaging plane as the
-            * sweep scrubs, `Free` claims no relationship to the view at all,
-            * and the distinction has to be readable at all times rather than
-            * inferred from a plane that silently stopped following.
+            * *(Owner decision, 2026-08-23.)* The free plane is EXPLORE's, so in
+            * ECHO there is no chip here at all: there is one thing the cut can
+            * be doing and a two-state control offering to stop it was offering
+            * to make the picture beside the echo stop being a picture of the
+            * echo. The name is still on screen in Echo — the readout beside
+            * `Cut` says `echo plane` where a depth would be, because in that
+            * mode there is no depth to say.
             *
-            * In Explore there is no probe to follow, so the chip states the one
-            * mode there is instead of offering a choice that has no second.
+            * Design section 7 proposed this chip as the home for `cutter-mode`.
+            * It is still the home; what changed is that only one mode ever
+            * reaches it.
             */}
-          {imagingEchoMode ? (
-            <button
-              type="button"
-              className={cutterMode === 'echo' ? 'chip chip--on' : 'chip'}
-              onClick={() => chooseCutterMode(cutterMode === 'echo' ? 'free' : 'echo')}
-              data-hint={cutterMode === 'echo'
-                ? "The cut follows this view's imaging plane as the sweep scrubs."
-                : 'The cut is yours to turn, and claims no relationship to the view.'}
-              title={cutterMode === 'echo'
-                ? "Echo plane: the cut follows this view's imaging plane as the sweep scrubs. "
-                  + 'Press for a free plane.'
-                : 'Free: the plane is yours to turn and claims no relationship to the view. '
-                  + "Press to follow the view's imaging plane."}
-              data-testid="cutter-mode"
-              data-mode={cutterMode}
-            >
-              {cutterMode === 'echo' ? 'Echo plane' : 'Free plane'}
-            </button>
-          ) : (
+          {!imagingEchoMode && (
             <span
               className="chip chip--off"
               data-testid="cutter-mode"
               data-mode="free"
-              title="Explore has no probe, so there is no imaging plane to follow."
-              data-hint="Explore has no probe, so the cut is free."
+              title="No probe, so there is no imaging plane to follow: the cut is yours."
+              data-hint="No probe here, so the cut is yours to turn."
             >
               Free plane
             </span>

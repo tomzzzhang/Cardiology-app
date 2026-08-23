@@ -78,8 +78,15 @@ async function structureCount(page: Page): Promise<number> {
  */
 async function enterExplore(page: Page): Promise<void> {
   await page.getByTestId('mode-explore').click();
+  /*
+   * Fifteen seconds, not the default five. Switching mode re-frames the camera
+   * and redraws a 24-structure scene with a stencil cap pass per structure and
+   * three translucent chest shells; under headless software GL with the suite
+   * running in parallel, the React flush and the frame that publishes the new
+   * mode landed past five seconds once in a five-test run and passed alone.
+   */
   await expect(page.getByTestId('anatomy-viewer'))
-    .toHaveAttribute('data-viewer-mode', 'explore');
+    .toHaveAttribute('data-viewer-mode', 'explore', { timeout: 15_000 });
   // The structure list is a tab of the inspector since 2026-08-23, and the
   // inspector opens on `View`. Nothing below can see the list until it is the
   // tab that is showing.
@@ -88,23 +95,17 @@ async function enterExplore(page: Page): Promise<void> {
 }
 
 /**
- * Put the cutter in Free plane.
+ * Get to the FREE cut plane, which since 2026-08-23 means: go to Explore.
  *
- * The two radios became one two-state chip (`UI_DESIGN.2026-08-23` section 7
- * puts `cutter-mode` in the Cut row), so "choose Free" is "press it if it is
- * not already Free" rather than "click the Free radio".
+ * There is no cutter-mode control any more. The two radios became a two-state
+ * chip, and the chip became nothing: the free plane is Explore's and in Echo the
+ * cut is always the imaging plane *(owner decision, 2026-08-23)*. So "choose
+ * Free" is "leave Echo", and the assertion that it worked is the viewer's own
+ * published mode rather than a control's state.
  */
 async function freeCutter(page: Page): Promise<void> {
-  const chip = page.getByTestId('cutter-mode');
-  if (await chip.getAttribute('data-mode') === 'echo') await chip.click();
-  await expect(chip).toHaveAttribute('data-mode', 'free');
-}
-
-/** And back, for the tests that need the plane following the view again. */
-async function echoCutter(page: Page): Promise<void> {
-  const chip = page.getByTestId('cutter-mode');
-  if (await chip.getAttribute('data-mode') === 'free') await chip.click();
-  await expect(chip).toHaveAttribute('data-mode', 'echo');
+  await enterExplore(page);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-cutter-mode', 'free');
 }
 
 /** Show one inspector tab, opening the inspector first if it is on its rail. */
@@ -651,24 +652,36 @@ test('a drag moves what is under the pointer, and nothing else', async ({ page }
    */
   await expect(page.getByTestId('drag-target')).toHaveCount(0);
 
-  // Handles exist only in Free mode: in Echo plane the cutter is not the
-  // learner's to move, and the handles are neither drawn nor hittable.
+  /*
+   * ECHO FIRST, where the plane is not the learner's at all: the cut IS the
+   * imaging plane, so there are no handles to grab and a drag on the anatomy
+   * has exactly one thing it can mean.
+   */
+  expect(await handlePositions(page)).toHaveLength(0);
+  const scrubBefore = await fanValue(page);
+  const beforeOrbitInEcho = await sampleCanvas(page, '.anatomy canvas');
+  await dragFrom(page, await emptySpot(page), 140, 70);
+  expect(changed(beforeOrbitInEcho!, (await sampleCanvas(page, '.anatomy canvas'))!))
+    .toBeGreaterThan(beforeOrbitInEcho!.length * 0.05);
+  // The sweep is the probe's and the drag was the camera's.
+  expect(await fanValue(page)).toBe(scrubBefore);
+
+  // The free plane is EXPLORE's since 2026-08-23, so that is where the handles
+  // and the two-object question live.
   await freeCutter(page);
   const handles = await waitForHandles(page);
 
   const box = await panelOrigin(page);
-  const scrubBefore = await fanValue(page);
   const depthBefore = await page.getByTestId('cut-readout').textContent();
 
   // A handle: the plane turns while its depth `s` stays exactly where it was.
   const beforeCut = await sampleCanvas(page, '.anatomy canvas');
   await dragFrom(page, { x: box.x + handles[0].x, y: box.y + handles[0].y }, 120, 60);
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depthBefore);
-  expect(await fanValue(page)).toBe(scrubBefore);
   expect(changed(beforeCut!, (await sampleCanvas(page, '.anatomy canvas'))!))
     .toBeGreaterThan(beforeCut!.length * 0.02);
 
-  // Empty panel: the camera turns, and nothing else does.
+  // Empty panel: the camera turns, and the plane it turns around does not.
   const empty = await emptySpot(page);
   const beforeCamera = await sampleCanvas(page, '.anatomy canvas');
   const depthBeforeOrbit = await page.getByTestId('cut-readout').textContent();
@@ -676,7 +689,6 @@ test('a drag moves what is under the pointer, and nothing else', async ({ page }
   expect(changed(beforeCamera!, (await sampleCanvas(page, '.anatomy canvas'))!))
     .toBeGreaterThan(beforeCamera!.length * 0.05);
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depthBeforeOrbit);
-  expect(await fanValue(page)).toBe(scrubBefore);
 });
 
 test('the fan edge slider is the sweep, and writes nothing else', async ({ page }) => {
@@ -792,8 +804,13 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
    * the negative half — the view's name, its sweep value and its draft flag are
    * identical before and after every kind of cutter interaction there now is.
    */
-  await echoCutter(page);
-  await expect(page.getByTestId('cutter-mode')).toHaveText('Echo plane');
+  /*
+   * And in Echo there is no cutter-mode control at all *(owner decision,
+   * 2026-08-23)*: the cut IS the imaging plane and nothing offers to change
+   * that. The NAME is still on screen — the readout says so below.
+   */
+  await expect(page.getByTestId('cutter-mode')).toHaveCount(0);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-cutter-mode', 'echo');
   // Echo-synced: the plane is not the learner's, so there is nothing to grab.
   expect(await handlePositions(page)).toHaveLength(0);
 
@@ -821,21 +838,29 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
   await expect(page.getByTestId('cut-enabled')).toBeEnabled();
 
   /*
-   * Switching to Free ADOPTS the current plane rather than jumping to some
-   * other one, so the cut through the anatomy is unchanged; what appears is the
-   * rectangle and its handles, because the plane is now a separate object the
-   * learner can take hold of. In Echo plane the rectangle is not drawn at all —
-   * the wedge already shows where that plane is, and a second outline on it
-   * would say there are two objects there.
+   * LEAVING and COMING BACK. Explore adopts the current plane rather than
+   * jumping to some other one, so the cut through the anatomy is continuous;
+   * what appears is the rectangle and its handles, because there the plane is a
+   * separate object the learner can take hold of.
+   *
+   * The return trip is the half that used to be broken. `setMode` forced the
+   * cutter free on the way out to Explore and nothing put it back on the way
+   * in, so Echo → Explore → Echo landed in Echo with a free plane — the exact
+   * state the ruling says cannot exist. The mode is derived now, so it cannot.
    */
   await freeCutter(page);
   expect(await waitForHandles(page)).toHaveLength(4);
   await expect(page.getByTestId('cutter-mode')).toHaveText('Free plane');
   await expect(page.getByTestId('cut-readout')).not.toContainText('echo plane');
 
-  // The echo panel does NOT blank in Free mode. The mode name carries the
-  // distinction; blanking on every stray drag would be hostile now that the
-  // plane is directly draggable.
+  await page.getByTestId('mode-echo').click();
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-viewer-mode', 'echo');
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-cutter-mode', 'echo');
+  await expect(page.getByTestId('cutter-mode')).toHaveCount(0);
+  await expect(page.getByTestId('cut-readout')).toContainText('echo plane');
+  await expect.poll(async () => (await handlePositions(page)).length).toBe(0);
+
+  // The echo panel is where it was, and did not blank on the trip.
   await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'ready');
   await expect(page.getByTestId('echo-canvas')).toBeVisible();
 
@@ -854,17 +879,19 @@ test('the affordances are present and hittable for the active pointer class', as
   const expected = testInfo.project.name === 'phone-portrait' ? 'coarse' : 'fine';
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-pointer-class', expected);
 
-  await freeCutter(page);
-  const handles = await waitForHandles(page);
-  expect(handles).toHaveLength(4);
-
   // The probe's tier buttons are buttons, so they are hittable by construction
   // — but they have to be BIG ENOUGH, and that is a rule the CSS carries rather
-  // than the code. `UI_DESIGN.2026-08-23` section 1 fixes it at 28 px.
+  // than the code. `UI_DESIGN.2026-08-23` section 1 fixes it at 28 px. Measured
+  // in ECHO, which is the only mode that has a probe.
   const cell = await page.getByTestId('probe-roll-up').boundingBox();
   expect(cell).not.toBeNull();
   const minimum = testInfo.project.name === 'phone-portrait' ? 28 : 26;
   expect(Math.min(cell!.width, cell!.height)).toBeGreaterThanOrEqual(minimum);
+
+  // The cut handles are Explore's, because the free plane is.
+  await freeCutter(page);
+  const handles = await waitForHandles(page);
+  expect(handles).toHaveLength(4);
 
   // Hittable, not merely published: a drag that starts on one really turns the
   // plane, and really does not move its depth.
@@ -881,13 +908,17 @@ test('the wheel zooms without a modifier, in every mode', async ({ page }) => {
   test.slow();
   /*
    * "A wheel that sometimes does something else is a bug, not a mode." So this
-   * checks the wheel in both cutter modes and in both top-level modes, rather
-   * than once in the default configuration where a regression would hide.
+   * checks it in both top-level modes rather than once in the default
+   * configuration where a regression would hide — and those are now the two
+   * cutter modes as well, since which plane the cut follows is which mode you
+   * are in *(owner decision, 2026-08-23)*.
    */
-  const box = await panelOrigin(page);
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-
   const wheelChangesTheView = async (label: string) => {
+    // Measured per call: the anatomy panel is half the stage in Echo and the
+    // whole of it in Explore, so a centre captured in one mode is not the
+    // centre in the other.
+    const box = await panelOrigin(page);
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const before = await sampleCanvas(page, '.anatomy canvas');
     const depth = await page.getByTestId('cut-readout').textContent();
     await page.mouse.move(centre.x, centre.y);
@@ -902,13 +933,9 @@ test('the wheel zooms without a modifier, in every mode', async ({ page }) => {
     expect(await page.getByTestId('cut-readout').textContent(), label).toBe(depth);
   };
 
-  await wheelChangesTheView('echo mode, cutter synced');
+  await wheelChangesTheView('echo mode, cut on the imaging plane');
   await freeCutter(page);
-  await wheelChangesTheView('echo mode, cutter free');
-
-  await page.getByTestId('mode-explore').click();
-  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-viewer-mode', 'explore');
-  await wheelChangesTheView('explore mode');
+  await wheelChangesTheView('explore mode, free plane');
 });
 
 test('every axis withdraws the view\'s claim, and Recenter restores it', async ({ page }) => {
@@ -1125,8 +1152,11 @@ test('the cut renders solid caps, not a hollow shell', async ({ page }) => {
   await page.getByTestId('beam-dim').uncheck();
   await page.getByTestId('ghost-cutaway').uncheck();
   /*
-   * Depth is only the learner's in Free mode; in Echo plane the cut IS the
-   * imaging plane and there is no depth to choose.
+   * Then EXPLORE, because the depth this test moves is only the learner's on
+   * the free plane and the free plane is Explore's since 2026-08-23. The beam
+   * dim is unchecked first, while the control is still live: in Explore there
+   * is no beam, so the checkbox is disabled and there is nothing left to turn
+   * off.
    *
    * Awaited rather than assumed: switching modes ADOPTS the current plane, which
    * writes the depth value, and a write of our own that lands before React
