@@ -1,6 +1,6 @@
 # Build plan — Cardiology app
 
-**Last Updated:** 2026-08-22 19:35 EDT
+**Last Updated:** 2026-08-23 10:40 EDT
 
 > **Build specification.** Clinical collaborators are referred to by role, not name. Referenced `research/DR*.md` reports live in the owner's planning folder.
 
@@ -98,7 +98,7 @@ requires a better boundary. Each current module has a one-page contract under `c
 
 ### Separation and bridge actions
 
-- Learner mode can freely move the anatomical cutter. The wedge is driven by named views and sweeps, through the scrubber or the probe control pad, whose fan buttons write the same `t`. **One explicit exception** (2026-08-19): a **Free probe** toggle unlocks the probe and lets the learner turn it off the saved track, paid for by the echo panel withdrawing the view's name and draft flag the moment it has actually moved. Arbitrary probe-pose AUTHORING remains in authoring mode, and nothing a learner can do writes to `views[]`.
+- Learner mode can freely move the anatomical cutter. The wedge is driven by named views and sweeps, through the echo panel's **fan edge slider**, which inside the sweep's authored band writes the same `t` the sweep slider used to. *(2026-08-23: the sweep slider and the probe control pad are both replaced by that one control, and the `Free probe` toggle is deleted.)* **One explicit exception** (2026-08-19, amended 2026-08-23): the probe may be moved off the saved track — past the band, or on any of the other axes — paid for by the echo panel withdrawing the view's name and its claim the moment it has actually moved. Movement withdraws the claim; a toggle no longer does. Arbitrary probe-pose AUTHORING remains in authoring mode, and nothing a learner can do writes to `views[]`.
 - **The cutter has two named modes** (2026-08-19, superseding the one-shot **Align free cut to echo view** bridge): **Echo plane**, in which it continuously follows the selected view's imaging plane as the sweep scrubs, and **Free**, in which it claims no relationship to the view. The name is on screen at all times. Data flows probe → cutter and never the reverse, and neither mode modifies the saved view.
 - Moving the free cutter alone does not synthesize or relabel an echo image. The echo panel continues to display only the selected saved view/sweep output.
 

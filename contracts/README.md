@@ -1,6 +1,6 @@
 # Module contracts
 
-**Last Updated:** 2026-08-23 03:05 EDT
+**Last Updated:** 2026-08-23 10:40 EDT
 
 One page per engine module, from `docs/build_plan.md` ("Architecture: engine + content packs").
 They describe the interface and behaviour each module owes the rest of the system.
@@ -58,13 +58,15 @@ a view's name on an image. The unlock is an explicit exception, and it is paid f
 rather than by hiding**:
 
 - the echo still renders, because seeing what a plane images is the point of being able to move it;
-- the moment the probe has *actually* moved, the panel withdraws the view's name and its draft flag
-  and says the plane is unvetted — actually moved, not merely unlocked, since a learner can turn
-  the toggle on and never drag;
-- the sweep slider is disabled and says so;
-- the pad's four extra controls appear, and each is a named anatomical motion rather than a drag;
-- locking again **discards** the free pose rather than merging it, so the probe returns to
-  `frameAt(probe, sweep, t)` exactly;
+- the moment the probe has *actually* moved, the panel withdraws the view's name and the claim
+  beside it. *(Amended 2026-08-23: there is no `Free probe` toggle any more, so "actually moved"
+  is now the only test there is rather than the sharper of two.)*
+- moving back **discards** the free pose rather than merging it, so the probe returns to
+  `frameAt(probe, sweep, t)` exactly. The fan edge slider re-locks the moment any scrub position
+  renders the pose again, and `Recenter` is the explicit way back from anywhere;
+- **off the patient, nothing is rendered at all.** Ultrasound does not cross an air gap, so past
+  the contact tolerance the canvas is cleared and the panel says the measured distance
+  *(2026-08-23)*;
 - the free pose is runtime state. It cannot be written into `views[]`, and it dies with the session;
 - the probe cannot be slid across the chest, only along its own beam, and even that stops before the
   aperture reaches tissue. Which window a view uses is authored content; how far the transducer

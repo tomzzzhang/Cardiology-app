@@ -1,6 +1,6 @@
 # Contract: authoring mode
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 10:40 EDT
 
 **Owns:** `src/authoring/**`, `scripts/ingest-authoring-export.ts`, and
 `scripts/lib/authoringIngest.ts`
@@ -69,11 +69,14 @@ with authoring absent; ordinary platform work does not wait on that release chec
    default until explicit naming consent exists.
 8. **Stylized geometry is declared, not hidden.** Substrate completion (shelled myocardium, sculpted
    leaflets, interface-only pericardium) sets `structures[i].stylized` and a `modified` note.
-9. **Selecting a populated authoring slot applies it immediately.** `None — full heart` is the cold
-   authoring default and a presentation state only: it is not a slot, is never persisted/exported,
-   and shows the loaded model with no probe, echo, beam, or cut claim. Empty slots become the active
-   placement target while keeping that same neutral full-heart presentation, so the selector can
-   never name one view while a previous view remains on screen. A populated selection replaces the
+9. **Selecting a populated view applies it immediately.** `None — full heart` is the cold authoring
+   default and a presentation state only: it is not a slot and is never persisted or exported.
+   *(Amended 2026-08-23: it is now a SCREEN rather than an absence — a whole upright chest with
+   every layer drawn and the cut on and free, beside an echo panel that stays in place and says it
+   has nothing to image. It still carries no probe, no beam and no echo-synchronised cut, which are
+   the claims it must not make.)* An empty view becomes the active placement target while keeping
+   that same neutral presentation, so the surface can never name one view while a previous view
+   remains on screen. A populated selection replaces the
    working pose and explains the change with one 850 ms quintic-eased clock shared by camera, wedge, cutter,
    and simulated echo. The probe origin follows an arc about the model centre, never a chord through
    the anatomy, while its beam follows interpolated endpoint aim points so the heart remains inside
@@ -81,8 +84,12 @@ with authoring absent; ordinary platform work does not wait on that release chec
    endpoint, and cannot be saved or exported. A categorical display convention changes only while
    the echo is fully transparent. A new selection retargets from the current
    frame; direct camera input lands the selected pose exactly and stops the presentation motion.
-   Recall remains available because choosing an already selected native option does not fire a
-   change event, and it is the explicit way back after manual adjustment.
+   *(Amended 2026-08-23.)* The 21-item native droplist that used to make this selection is replaced
+   by the **view band** above the stage (`contracts/app-shell.md`), and the authoring panel is a
+   collapsed strip below it that acts on whatever the band has open. `Recall` survives the change
+   for a better reason than the one it had: it used to be needed because re-choosing an already
+   selected native option fires no change event, and it is now simply the explicit way back to the
+   stored pose after manual adjustment.
    Browser-local poses over a pack row are presented as **working definitions**, without an
    `overridden` suffix. The original pack pose remains untouched and can still be restored exactly;
    that storage distinction is an internal safety boundary, not the author-facing status of a view
@@ -96,11 +103,20 @@ with authoring absent; ordinary platform work does not wait on that release chec
    reconciled once against the actual offset plane and current camera. This is the automatic form
    of Reverse for view presentation; manual Reverse remains sticky during ordinary orbit and is
    reconsidered only on the next app-driven saved-view landing.
-10. **Fan depth is a local pose control.** The authoring-only vertical rocker immediately left of
-    the probe D-pad changes `fan.depth_cm` by 0.5 cm per press. It never moves the origin, changes an
-    axis, or writes the loaded pack. Decreasing stops before the focus or the 1 cm authoring floor.
-    Like every manual probe edit, a depth change leaves the selected saved pose and becomes a free,
-    unvetted working plane until it is explicitly saved.
+10. **Fan depth is a local pose control.** *(Amended 2026-08-23: the authoring-only rocker beside
+    the probe D-pad is the **Range** tier on the echo panel's shelf, and it is no longer authoring
+    only — every probe axis moved there with the pad's deletion.)* It changes `fan.depth_cm` by
+    0.5 cm per press, never moves the origin, changes an axis, or writes the loaded pack, and
+    decreasing stops before the focus or the 1 cm authoring floor. Like every manual probe edit, a
+    depth change leaves the selected saved pose and becomes a free, unvetted working plane until it
+    is explicitly saved.
+
+11. **The authoring surface has no drawn home yet, and is in a placeholder one.** `UI_DESIGN.
+    2026-08-23` section 7 calls it the biggest gap in the approved design and proposes a fourth
+    inspector tab that has not been drawn. Losing the panel was not an option — this build's whole
+    purpose is authoring — so it takes a second collapsed strip beside Model settings, labelled
+    `place · store · file — no drawn home yet`. It works; it is not designed, and the strip goes
+    when the tab exists.
 
 ## Definition of done
 
