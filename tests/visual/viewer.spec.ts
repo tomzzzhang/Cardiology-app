@@ -1738,6 +1738,79 @@ test('the two panels are one pair, to the pixel', async ({ page }, testInfo) => 
   expect(measured.anatomyHead!.height).toBe(32);
 });
 
+/**
+ * The top bar is three zones, and the middle one does not move.
+ *
+ * It was one flex run at a uniform gap, so the app name, the model, its
+ * version, its publication state and its licence state all read as one clump on
+ * the left while a truncated grey sentence sat alone on the right — and all
+ * four pack-dependent things lived INSIDE the picker's bordered box, where they
+ * overflowed it and slid Echo/Explore sideways by 129 px whenever the model
+ * changed.
+ *
+ * Two claims, and both are requirements rather than preferences. A control must
+ * not move because something beside it changed — the same rule the anatomy
+ * shelf's fixed rows keep. And the non-diagnostic notice is rule 4 material: a
+ * notice that ellipsises before it reaches "not for diagnostic use" has stopped
+ * saying the thing it exists to say.
+ */
+test('the mode tabs sit at the bar\'s centre and no pack moves them', async ({ page }) => {
+  const offered = cataloguedPacks(true);
+
+  const measure = () => page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="top-bar"]')!.getBoundingClientRect();
+    const modes = document.querySelector('[data-testid="viewer-mode"]')!.getBoundingClientRect();
+    const notice = document.querySelector<HTMLElement>('[data-testid="non-diagnostic-notice"]')!;
+    const zones = ['.topbar__id', '.topbar__right'].map((selector) => {
+      const zone = document.querySelector(selector)!;
+      return { selector, overflow: zone.scrollWidth - zone.clientWidth };
+    });
+    return {
+      offCentre: Math.abs((modes.x + modes.width / 2) - (bar.x + bar.width / 2)),
+      noticeClipped: notice.scrollWidth > notice.clientWidth,
+      noticeText: (notice.textContent ?? '').trim(),
+      zones,
+    };
+  });
+
+  const first = await measure();
+  // Half a pixel of rounding is a centred element; anything more is a layout
+  // that happens to look centred on this pack.
+  expect(first.offCentre).toBeLessThanOrEqual(0.5);
+  expect(first.noticeClipped, `notice reads "${first.noticeText}"`).toBe(false);
+  expect(first.noticeText).toContain('not for diagnostic use');
+  for (const zone of first.zones) expect(zone.overflow, zone.selector).toBe(0);
+
+  /*
+   * Every pack the build offers, not a sample: the one that moves the tabs is
+   * the one with the longest name or the most state chips, and which pack that
+   * is changes as the shelf changes.
+   *
+   * The deployed build currently offers ONE, so on this suite the loop proves
+   * nothing and the assertions above are the whole test — which is fine,
+   * because what centres the tabs is a `1fr auto 1fr` grid rather than an
+   * arrangement that happens to balance, and measuring the one pack proves the
+   * grid is in force. Said out loud rather than skipped silently: a test that
+   * reports "skipped" for a claim it half-checked is worse than one that says
+   * which half it checked.
+   */
+  if (offered.length < 2) {
+    await expect(page.getByTestId('pack-picker')).toBeVisible();
+    return;
+  }
+  for (const entry of offered) {
+    await page.getByTestId('pack-select').selectOption(entry.id);
+    await expect(page.getByTestId('anatomy-viewer'))
+      .toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+    const measured = await measure();
+    expect(measured.offCentre, `${entry.id} moved the mode tabs`).toBeLessThanOrEqual(0.5);
+    expect(measured.noticeClipped, `${entry.id} clipped the notice`).toBe(false);
+    for (const zone of measured.zones) {
+      expect(zone.overflow, `${entry.id} overflowed ${zone.selector}`).toBe(0);
+    }
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 /* the hover hint                                                              */
 /* -------------------------------------------------------------------------- */

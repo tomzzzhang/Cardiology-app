@@ -155,14 +155,51 @@ body {
    app-shell.md` rule 4 costs no height.
    -------------------------------------------------------------------------- */
 
+/*
+ * THREE ZONES, and the middle one does not move.
+ *
+ * A grid of `1fr auto 1fr` rather than one flex run, so Echo/Explore sit at the
+ * BAR's centre rather than at the centre of whatever the left-hand run happened
+ * to leave — choosing a model with a longer name, or one carrying publication
+ * and licence chips, used to slide the mode control 129 px sideways. The same
+ * rule the control shelf's fixed rows keep: what a group can be switched to
+ * must not move the group beside it.
+ *
+ * What absorbs a long pack instead is the pack's own NAME, which truncates.
+ * That is the right thing to spend: the droplist shows every name in full the
+ * moment it opens, and the inspector's Pack tab carries the whole record.
+ */
 .topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   padding: 8px 18px;
   border-bottom: 1px solid var(--border);
   flex: none;
 }
+
+/* Identity left, disclaimers right. Both shrink from their own long element. */
+.topbar__id,
+.topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.topbar__right {
+  justify-content: end;
+}
+
+/* Clip rather than overlap. Below the desktop target the left zone can want
+   more than its column, and a licence chip drawn THROUGH the mode tabs is worse
+   than one cut off at the column edge. */
+.topbar__id,
+.topbar__right {
+  overflow: hidden;
+}
+
 
 .topbar__name {
   font-weight: 700;
@@ -179,17 +216,40 @@ body {
   border-radius: 0.4rem;
   background: var(--surface);
   font-size: 0.8rem;
-  min-width: 0;
+  flex: 0 1 auto;
+  /* A floor on the BOX, not just on the select inside it. With `min-width: 0`
+     the box shrank below its own contents — at 900 px it was 24 px of border
+     around a clipped version chip and no model name at all. */
+  min-width: 14rem;
+}
+
+/* The box holds the control and the version. The version is flex:none, so the
+   NAME is what gives way when the zone runs out. */
+.topbar__pack .chip--tiny {
+  flex: none;
 }
 
 .topbar__pack select {
-  max-width: 22rem;
+  max-width: 26rem;
+  min-width: 0;
+  flex: 0 1 auto;
   padding: 0;
   border: 0;
   background: none;
   color: var(--text);
   font: inherit;
   cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Publication and licence state — beside the picker, outside its border, and
+   absent rather than empty when there is nothing wrong with the pack. */
+.topbar__state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .topbar__modes {
@@ -199,7 +259,7 @@ body {
 }
 
 .topbar__notice {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -213,6 +273,22 @@ body {
 .topbar__notice strong {
   color: var(--warn);
   font-weight: 600;
+}
+
+/*
+ * Below the desktop target, the model NAME gives way further.
+ *
+ * The floor above is sized for 1240 and up, which is what the app is for. Under
+ * that the left zone runs out, and the order of what to spend is: the name
+ * first — the droplist shows it in full the moment it opens and the Pack tab
+ * carries the whole record — then the notice. Not the publication or licence
+ * chips, which are the one thing in this bar nobody can look up somewhere else
+ * at the moment it matters.
+ */
+@media (max-width: 1239px) {
+  .topbar__pack {
+    min-width: 8rem;
+  }
 }
 
 /* --------------------------------------------------------------------------

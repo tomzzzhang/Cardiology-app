@@ -309,8 +309,18 @@ export default function Inspector({
                   </a>
                 </span>
               </div>
+              {/*
+                * THE FULL SENTENCE, which `contracts/app-shell.md` rule 4 says
+                * lives here. It did not, until 2026-08-23: this note carried
+                * half of it and the top bar carried the other half, and when the
+                * bar's copy was shortened to stop it ellipsising there was
+                * nowhere the whole thing was written down. Here there is room
+                * for it, and this is where a reader who wants the provenance
+                * already is.
+                */}
               <p className="facts__note" data-testid="echo-simulated-note">
-                Simulated — not a recording of a patient
+                Educational tool. Any echo imagery is simulated — not a recording of a patient —
+                and is not for diagnostic use.
                 {offTrack && ' · Unvetted plane — moved by you, not a reviewed view'}
               </p>
             </div>

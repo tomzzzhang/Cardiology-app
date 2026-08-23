@@ -133,7 +133,13 @@ pack cannot produce.
    The notice is in the TOP BAR since 2026-08-23 — the approved design has no footer, and the bar
    has the empty run the design draws between the mode tabs and the authoring badge — so it costs no
    height and is on screen in both modes. The word `simulated` is also a chip in the echo caption,
-   and the full sentence with the attribution is in the inspector's Pack tab.
+   and the full sentence is in the inspector's Pack tab.
+   **PRESENT means legible, not merely in the DOM** *(2026-08-23)*. The bar's copy was 569 px of
+   0.7rem text in a lane that is about 520 px on the pack with the longest name, so it ellipsised
+   before it reached "not for diagnostic use" — a notice that trails off has stopped saying the
+   thing it exists to say. The bar carries the short form, which keeps all three claims: what this
+   is, that the imagery is simulated, and that it is not diagnostic. The long form moved to the Pack
+   tab, which is where this rule already said it was and where it was not.
 5. **No user-uploaded or arbitrary patient images, ever.** Curated content only — this is the
    regulatory line in `docs/mvp_scope.md` and the shell is where an upload affordance would most
    plausibly creep in.
@@ -158,7 +164,18 @@ pack cannot produce.
 
 The approved 2026-08-23 layout, in five parts. A thin **top bar** — app name, model picker with the
 pack's content version, Echo/Explore, the non-diagnostic notice, and the authoring badge — replacing
-the header, the tagline, the standalone picker and the standalone mode switch. A 40 px **view band**
+the header, the tagline, the standalone picker and the standalone mode switch.
+
+**The bar is THREE ZONES and the middle one does not move** *(2026-08-23)*. It was one flex run at a
+uniform gap, so the name, the model, its version, its publication state and its licence state read
+as a single clump on the left while a truncated grey sentence sat alone on the right — and all four
+pack-dependent things lived INSIDE the picker's bordered box, where they overflowed it (the licence
+chip was clipped by its own container) and slid Echo/Explore 129 px sideways whenever the model
+changed. It is a `1fr auto 1fr` grid now: identity left, the mode control at the BAR's centre rather
+than at the centre of whatever was left over, disclaimers right. The state chips are beside the
+picker rather than inside it, which is what rule 7 asks for and what the border was contradicting.
+When a name and its chips want more room than the left zone has, the NAME gives way — the droplist
+shows every name in full the moment it opens and the Pack tab carries the whole record. A 40 px **view band**
 of family tabs and view chips, replacing the 21-item `authoring-slot` droplist and giving a learner
 the first in-app way to choose a view. The **stage**, two equal columns in Echo and one in Explore.
 A collapsed **Model settings** strip below the stage. And a 300 px **inspector** on the right,

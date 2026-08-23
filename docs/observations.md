@@ -3006,3 +3006,51 @@ has, so the neutral screen wrote a link to a view it was not showing; reloading 
 It is removed while no view is on screen. And `?mode=` is now dropped when it matches the BUILD's
 default rather than when it matches `echo`, or a bare link copied from the authoring build's Echo
 would have reopened in Explore.
+
+
+---
+
+## 77. The top bar was one clump and a truncated sentence
+
+**Where.** The top bar, on every screen.
+
+Reported from the app: "all clumped together". It was one flex run at a uniform 12 px gap holding
+six things of five different kinds — the app name, the model picker, the pack version, the
+publication state, the licence state and the mode tabs — so nothing read as a group. The right half
+was one grey sentence, right-aligned inside a flexible box, so the bar looked like everything piled
+on the left with a caption pinned to the far edge.
+
+Two defects were hiding in it, both measured on `normal-vhl-heart0102-chambers` at 1440 x 900:
+
+- **The picker's bordered box held four things and overflowed itself.** The box was 548 px and its
+  children ended at 702 — `non-commercial` was clipped by the container it was drawn in. A border
+  around a control says "this is the control"; three status chips inside it say the status is part
+  of the control, which is the opposite of true.
+- **Choosing a different model moved the mode tabs 129 px sideways**, because everything to their
+  left was pack-dependent. That is the failure the anatomy shelf's fixed rows exist to stop, in the
+  one part of the app that had not been given the same treatment.
+
+And the notice ellipsised: 569 px of text in a 516 px lane, so it read "…and is not for diag…" and
+stopped before the words it exists to say.
+
+**What it is now.** A `1fr auto 1fr` grid. Identity left, the mode tabs at the BAR's centre rather
+than at the centre of what was left over, disclaimers right. Publication and licence chips sit
+beside the picker instead of inside it — `contracts/app-shell.md` rule 7 says beside, and the border
+was contradicting it. What gives way when a long name and two chips want more room than the left
+zone has is the NAME, which is the cheapest thing to spend: the droplist shows every name in full
+the moment it opens, and the Pack tab carries the whole record.
+
+**The notice is shorter, and the long form went where the contract already said it was.** Rule 4
+claimed the full sentence was in the inspector's Pack tab. It was not — that tab said "Simulated —
+not a recording of a patient" and the bar said the rest. Now the bar carries the three claims that
+have to be on screen at all times and the Pack tab carries the sentence.
+
+**What to look at.** Switch models on the picker: the Echo/Explore pair must not move a pixel. On
+the chambered pack the licence and publication chips are outside the picker's border and neither is
+clipped. The notice reads to its full stop at 1280 and 1440.
+
+**Below 1240 the order of what gives way is a judgement.** The name shrinks first, then the notice
+ellipsises, and the publication and licence chips are last because they are the one thing in this
+bar nobody can look up somewhere else at the moment it matters. Under about 1000 px the left zone
+clips rather than overlapping the tabs. The app's target is 1240 and up; this is what it does
+outside it, not a design for it.
