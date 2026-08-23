@@ -20,7 +20,7 @@ import EchoPanel from './echo/EchoPanel.tsx';
 import type { ProbePose } from './schema/packV0.ts';
 import { poseAt } from './echo/probeFrame.ts';
 import { hasLeftTrack } from './viewer/freeProbe.ts';
-import { SWEEP_HOME_T } from './viewer/probeControl.ts';
+import { SWEEP_HOME_T, sweepHomeT } from './viewer/probeControl.ts';
 import { AUTHORING_ENABLED } from './authoring/flag.ts';
 import HintLayer from './ui/HintLayer.tsx';
 import { loadPackById, PackLoadError, resolveAsset, type LoadedPack } from './packs/loadPack.ts';
@@ -327,6 +327,20 @@ export default function App() {
   const [apexFlipped, setApexFlipped] = useState(false);
   // A pack change resets it: the ids in an isolate belong to the old pack.
   useEffect(() => { setVisibility(SHOW_ALL); }, [packId]);
+
+  /*
+   * The scrub opens where the VIEW is, which is not always the middle.
+   *
+   * `sweepHomeT` reads the sweep's own range instead of assuming it is
+   * symmetric about the authored pose. `normal-rodero`'s parasternal short axis
+   * translates 0 to 79.7 mm, so the middle is forty millimetres from the level
+   * the view is named for, and the app was opening there under the view's name.
+   */
+  const loadedPack = packState.status === 'ok' ? packState.loaded.pack : null;
+  useEffect(() => {
+    if (loadedPack === null) return;
+    setScrub(sweepHomeT(loadedPack.views[requestedViewIndex(loadedPack)]?.sweep));
+  }, [loadedPack]);
 
   return (
     <main className="shell">

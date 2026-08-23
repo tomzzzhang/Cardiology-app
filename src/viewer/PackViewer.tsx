@@ -92,7 +92,13 @@ import {
   type CutPlaneState,
 } from './cutPlane.ts';
 import { CutPlaneGizmo, HANDLE_IDS, handleDirection, type HandleId } from './planeHandle.ts';
-import { SWEEP_HOME_T, atSweepHome, probeTravelPath, steppedT } from './probeControl.ts';
+import {
+  atSweepHome,
+  probeTravelPath,
+  steppedT,
+  sweepHomeT,
+  sweepPositionOf,
+} from './probeControl.ts';
 import { hitRadiusPx, isCoarsePointer, revealFor, watchPointerClass } from './pointerClass.ts';
 import { projectToScreen, unitsPerPixel } from './screen.ts';
 import { cineIntervalMs, nextCineState } from './cine.ts';
@@ -2722,6 +2728,47 @@ export default function PackViewer({
   };
 
   /**
+   * AUTHORING: when a view transition lands ON the rendered view's own track,
+   * the probe goes back to being LOCKED to it.
+   *
+   * Selecting a view publishes its pose as a FREE pose, because a slot pose is
+   * arbitrary in general and the locked probe is pinned to
+   * `frameAt(probe, sweep, t)` by construction. For the common case that is
+   * false in exactly the way that matters: choosing the view the panel is
+   * already rendering hands back the pack's own pose, at the sweep position the
+   * scrubber holds, and the app then treated it as a free pose — so a view
+   * arrived with `Free probe` ticked before anything had been touched, its
+   * sweep slider disabled, and the cutter announcing "Probe unlocked — not a
+   * saved view once moved" about a pose nobody had moved.
+   *
+   * The test is `sweepPositionOf`, which asks the stronger question: not "is
+   * this the pose at the scrub position the slider happens to hold" but "is
+   * there ANY scrub position that renders this pose". If there is, that is
+   * where the scrubber goes and the probe locks; the answer is verified against
+   * `poseAt` with `hasLeftTrack`, the same predicate the echo panel's own claim
+   * uses, so the two cannot disagree. A pose that differs anywhere — a
+   * different view's window, a local override, an author's own working view —
+   * is not on the track and stays free, which is correct: it really is not this
+   * view.
+   *
+   * Keyed on the transition flag alone, so it is the LANDING that is checked
+   * and not every pose the probe passes through. The learner's `Free probe`
+   * checkbox does not raise that flag and is untouched by this.
+   */
+  useEffect(() => {
+    if (!AUTHORING_ENABLED || poseTransitioning) return;
+    const landed = freePoseRef.current;
+    const onScreen = pack.views[viewIndex];
+    if (landed === null || onScreen === undefined) return;
+    const t = sweepPositionOf(landed, onScreen.probe, onScreen.sweep);
+    if (t === null) return;
+    freePoseRef.current = null;
+    onAuthoringWorkingViewRef.current?.(null);
+    onScrubRef.current?.(t);
+    onFreePoseRef.current?.(null);
+  }, [pack, poseTransitioning, viewIndex]);
+
+  /**
    * Whether one press may move the probe from `from` to `to`.
    *
    * The rule itself lives in `freeProbe.ts`, where it can be tested; this is
@@ -3226,13 +3273,13 @@ export default function PackViewer({
                 <button
                   type="button"
                   className="probe-pad__core probe-pad__core--reset"
-                  disabled={atSweepHome(scrub)}
-                  title={atSweepHome(scrub)
+                  disabled={atSweepHome(scrub, view?.sweep)}
+                  title={atSweepHome(scrub, view?.sweep)
                     ? 'The sweep is already at this view\u2019s reference position'
                     : 'Back to this view\u2019s reference position on its sweep'}
                   aria-label="Back to this view's reference position on its sweep"
                   data-testid="probe-home"
-                  onClick={() => onScrubChange?.(SWEEP_HOME_T)}
+                  onClick={() => onScrubChange?.(sweepHomeT(view?.sweep))}
                 >
                   <span className="probe-pad__dot" aria-hidden="true" />
                 </button>
