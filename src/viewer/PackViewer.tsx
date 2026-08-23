@@ -67,6 +67,7 @@ import { SKIN_CONTACT_TOLERANCE_MM } from './skinContact.ts';
 import {
   AUTHORING_GLIDE_MS,
   GLIDE_MS,
+  GLIDE_WATCHDOG_SLACK_MS,
   authoringGlideEasing,
   dragOrientation,
   echoOrientation,
@@ -842,6 +843,7 @@ export default function PackViewer({
         setPoseTransitionState(true, echoOpacity);
       }
       if (step.done && displayFadeDone) {
+        clearGlideWatchdog();
         if (AUTHORING_ENABLED && active.pose) reconcileEchoCutFacingCamera();
         glide = null;
         delete host.dataset.cameraGlide;
@@ -854,6 +856,7 @@ export default function PackViewer({
     const cancelGlide = (finishPose: boolean) => {
       const active = glide;
       if (!active) return;
+      clearGlideWatchdog();
       if (AUTHORING_ENABLED && finishPose && active.pose) {
         publishAuthoringPose(structuredClone(active.pose.to) as ProbePose, false);
         reconcileEchoCutFacingCamera();
@@ -861,6 +864,50 @@ export default function PackViewer({
       glide = null;
       delete host.dataset.cameraGlide;
       if (AUTHORING_ENABLED && active.pose) setPoseTransitionState(false, 1);
+    };
+
+    /**
+     * The transition's WALL-CLOCK backstop, because the animation clock is not
+     * one.
+     *
+     * `stepGlide` is the only thing that ends a transition, and it runs on
+     * `requestAnimationFrame`. A browser pauses rAF whenever the page is not
+     * being painted — a background tab, an occluded window, a minimised one —
+     * so a glide started just before the page went away simply stops, halfway,
+     * and stays there. Every probe control is disabled while a transition is in
+     * flight, including the one that would undo it, so the surface comes back
+     * permanently dead with no way out but a reload. Measured on 2026-08-23:
+     * selecting a view in a hidden tab left all eleven pad buttons, Recall and
+     * the sweep slider `disabled` and `Free probe` `disabled` while `checked`,
+     * indefinitely.
+     *
+     * `setTimeout` is throttled in a hidden tab but never paused, so a timer is
+     * the one clock that still runs when the frame clock does not. It lands the
+     * transition exactly where the frame clock would have: the target pose is
+     * published bit for bit by `cancelGlide(true)`, and the camera is snapped to
+     * the orientation the glide was heading for rather than left mid-turn.
+     */
+    let glideWatchdog = 0;
+
+    function clearGlideWatchdog() {
+      if (glideWatchdog === 0) return;
+      window.clearTimeout(glideWatchdog);
+      glideWatchdog = 0;
+    }
+
+    const armGlideWatchdog = (durationMs: number) => {
+      clearGlideWatchdog();
+      glideWatchdog = window.setTimeout(() => {
+        glideWatchdog = 0;
+        const active = glide;
+        if (!active) return;
+        if (active.moveCamera) {
+          orientation.copy(active.to);
+          applyCamera();
+        }
+        cancelGlide(true);
+        draw();
+      }, durationMs + GLIDE_WATCHDOG_SLACK_MS);
     };
 
     const glideTo = (target: THREE.Quaternion) => {
@@ -876,6 +923,7 @@ export default function PackViewer({
       };
       // Announced on the host so a caller can tell a move is in flight.
       host.dataset.cameraGlide = 'true';
+      armGlideWatchdog(GLIDE_MS);
       schedule();
     };
 
@@ -909,6 +957,7 @@ export default function PackViewer({
       if (input.moveCamera) host.dataset.cameraGlide = 'true';
       else delete host.dataset.cameraGlide;
       setPoseTransitionState(true, 1);
+      armGlideWatchdog(AUTHORING_GLIDE_MS);
       schedule();
     } : null;
 
@@ -2224,8 +2273,19 @@ export default function PackViewer({
       delete host.dataset.chest;
       disposed = true;
       controller.abort();
-      if (AUTHORING_ENABLED && glide?.pose) {
+      clearGlideWatchdog();
+      /*
+       * UNCONDITIONALLY, and the React state as well as the ref.
+       *
+       * This used to run only when a pose glide was in flight, and it used to
+       * set the ref alone. The ref is what the handlers read; the STATE is what
+       * `disabled` reads. A scene rebuilt mid-transition therefore left every
+       * probe control disabled for good, because the only code that clears the
+       * state lives in the animation loop this teardown just cancelled.
+       */
+      if (AUTHORING_ENABLED) {
         poseTransitioningRef.current = false;
+        setPoseTransitioning(false);
         onViewTransitionRef.current?.({ active: false, echoOpacity: 1 });
       }
       apiRef.current = null;

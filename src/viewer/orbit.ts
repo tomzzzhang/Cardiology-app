@@ -268,6 +268,23 @@ export const GLIDE_MS = 700;
 /** Authoring view changes get a little more room than ordinary camera commands. */
 export const AUTHORING_GLIDE_MS = 850;
 
+/**
+ * How long after a glide's own duration a wall-clock timer lands it by force.
+ *
+ * A glide is stepped by `requestAnimationFrame`, and a browser PAUSES rAF for a
+ * page it is not painting. So a glide begun in a tab that is then hidden — or
+ * occluded, or minimised — stops where it was and never finishes, and in the
+ * authoring build a transition that never finishes disables every probe
+ * control, permanently, including the ones that would undo it.
+ *
+ * The slack is generous on purpose: the timer must never beat a frame clock
+ * that is merely slow, only one that has stopped. Two hundred milliseconds is
+ * about a dozen dropped frames at 60 Hz, and `setTimeout` in a hidden tab is
+ * clamped to roughly one second, so the backstop lands a little late there and
+ * exactly never in a visible one.
+ */
+export const GLIDE_WATCHDOG_SLACK_MS = 200;
+
 /** The established camera curve for learner Reset and Match echo. */
 export function glideEasing(t: number): number {
   const clamped = Math.min(1, Math.max(0, t));
