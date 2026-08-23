@@ -118,18 +118,38 @@ function requestedViewIndex(pack: LoadedPack['pack']): number {
 }
 
 /**
+ * What `?mode=` means when it is absent — and the two builds mean different
+ * things by it *(owner decision, 2026-08-23)*.
+ *
+ * The AUTHORING build opens on `None — full heart`: no view, no probe, and
+ * therefore nothing for an echo panel to image. The mode that describes that
+ * screen is EXPLORE, and naming it is the point of the ruling — the screen was
+ * already this, sitting in a mode whose panel had nothing to put in it, and an
+ * unnamed state drifts.
+ *
+ * The LEARNER build has no such state: `imagingActive` folds to a constant true
+ * with the flag off, so it always has a view, and Echo stays its default so the
+ * open-link-to-an-oriented-view path is unchanged for someone arriving cold.
+ */
+const DEFAULT_MODE: ViewerMode = AUTHORING_ENABLED ? 'explore' : 'echo';
+
+/**
  * Which top-level mode the shell is in.
  *
- * **Echo** is the default with no param, so the open-link-to-an-oriented-view
- * path is unchanged for someone arriving cold. **Explore** drops the probe
- * entirely and leaves a heart model to orbit, cut and inspect — a first-class
- * mode, not a tool.
+ * An explicit `?mode=` wins, in both directions — a link that names a mode is a
+ * request for it. Failing that, a `?view=` link is a request to be shown a
+ * VIEW, and a view is a thing you look at in Echo, so it carries the mode with
+ * it. Anything else is the build's default.
+ *
+ * **Explore** drops the probe entirely and leaves a heart model to orbit, cut
+ * and inspect — a first-class mode, not a tool.
  */
 function requestedMode(): ViewerMode {
   if (typeof window === 'undefined') return 'echo';
-  return new URLSearchParams(window.location.search).get('mode') === 'explore'
-    ? 'explore'
-    : 'echo';
+  const requested = new URLSearchParams(window.location.search).get('mode');
+  if (requested === 'explore') return 'explore';
+  if (requested === 'echo') return 'echo';
+  return requestedView() !== null ? 'echo' : DEFAULT_MODE;
 }
 
 /** Said on the disabled control and again in words beneath it. */
@@ -310,7 +330,13 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
-    if (shownMode === 'echo') url.searchParams.delete('mode');
+    /*
+     * Written back against the BUILD's default rather than against `echo`, so
+     * a bare URL reopens the screen it was copied from. With the authoring
+     * default at Explore, deleting the param on Echo would have handed out a
+     * link that says Echo and opens Explore.
+     */
+    if (shownMode === DEFAULT_MODE) url.searchParams.delete('mode');
     else url.searchParams.set('mode', shownMode);
     window.history.replaceState(null, '', url);
   }, [shownMode]);
@@ -386,13 +412,28 @@ export default function App() {
 
   const view = loadedPack?.views[viewIndex];
 
-  /* The view is written back into the URL, so the band is shareable. */
+  /*
+   * The view is written back into the URL, so the band is shareable — and it is
+   * REMOVED when there is no view on screen.
+   *
+   * It used to be written from `viewIndex` alone, which is a number the shell
+   * always has, so the authoring build's neutral screen wrote `?view=` for a
+   * view it was not showing. Reloading that URL then opened the view. With
+   * Explore as the authoring default *(owner decision, 2026-08-23)* that became
+   * a MODE that drifted: open bare in Explore, copy the address, reopen in
+   * Echo. A link has to encode what is on screen, and on that screen the answer
+   * is "no view".
+   *
+   * Unchanged in the learner build, where `imagingViewActive` folds to a
+   * constant true and there is always a view.
+   */
   useEffect(() => {
-    if (typeof window === 'undefined' || view === undefined) return;
+    if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
-    url.searchParams.set('view', view.view_id);
+    if (view === undefined || !imagingViewActive) url.searchParams.delete('view');
+    else url.searchParams.set('view', view.view_id);
     window.history.replaceState(null, '', url);
-  }, [view]);
+  }, [view, imagingViewActive]);
 
   /**
    * Whether the probe has ACTUALLY left the track, not merely whether it is
