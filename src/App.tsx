@@ -634,6 +634,22 @@ export default function App() {
     setBandFamily(selectedBandView.family);
   }, [selectedBandView]);
 
+  /*
+   * AUTHORING: the panel acts on whatever the band has open, including on the
+   * view the app opened by itself.
+   *
+   * `activeSlotId` was written only by a chip press, so after a cold open — or
+   * a `?view=` link — the strip said "nothing — choose a view on the band" with
+   * a view plainly on the band, and `Place from camera`, `Recall` and
+   * `Save centre` were all dead. Seeded from what is rendered, and only while a
+   * view IS rendered, so choosing `Full heart` still clears it.
+   */
+  useEffect(() => {
+    if (!AUTHORING_ENABLED || !imagingViewActive || activeSlotId !== '') return;
+    const chip = bandViewAt(bandFamilies, viewIndex);
+    if (chip?.slotId) setActiveSlotId(chip.slotId);
+  }, [activeSlotId, bandFamilies, imagingViewActive, viewIndex]);
+
   useEffect(() => {
     if (bandFamilies.length === 0) return;
     if (!bandFamilies.some((family) => family.id === bandFamily)) {

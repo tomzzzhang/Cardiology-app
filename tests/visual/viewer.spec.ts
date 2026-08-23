@@ -176,12 +176,13 @@ test('renders the simulated echo over the real labelled volume', async ({ page }
   // in the caption unconditionally, the full sentence is in the top bar, and
   // the attribution is with the licence in the inspector's Pack tab. All three
   // have to be reachable and the first two have to be on screen without one.
-  await expect(page.getByTestId('echo-panel-note')).toHaveText('simulated');
+  await expect(page.getByTestId('echo-simulated')).toHaveText('simulated');
   await expect(page.getByTestId('non-diagnostic-notice'))
     .toContainText('not for diagnostic use');
   await expect(page.getByTestId('echo-claim')).toContainText('draft');
   await openInspector(page, 'pack');
-  await expect(page.getByTestId('echo-simulated')).toBeVisible();
+  await expect(page.getByTestId('echo-simulated-note'))
+    .toContainText('not a recording of a patient');
   await expect(page.getByTestId('echo-provenance')).toContainText('CC-BY-4.0');
   // The CC BY attribution is a licence obligation, so it is beside the licence.
   await expect(page.getByTestId('echo-provenance')).toContainText('Rodero');

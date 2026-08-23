@@ -310,7 +310,7 @@ export default function Inspector({
                 </span>
               </div>
               <p className="facts__note" data-testid="echo-simulated-note">
-                <span data-testid="echo-simulated">Simulated — not a recording of a patient</span>
+                Simulated — not a recording of a patient
                 {offTrack && ' · Unvetted plane — moved by you, not a reviewed view'}
               </p>
             </div>

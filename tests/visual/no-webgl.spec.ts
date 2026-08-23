@@ -44,7 +44,6 @@ test.describe('WebGL unavailable', () => {
     // threw here would take the disclaimer down with it.
     await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'unavailable');
     await expect(page.getByTestId('echo-unavailable')).toContainText('WebGL2');
-    await expect(page.getByTestId('echo-panel-note')).toBeVisible();
     await expect(page.getByTestId('echo-simulated')).toBeVisible();
     await expect(page.getByTestId('echo-depth-markers')).toHaveCount(0);
     await expect(page.getByTestId('echo-canvas')).not.toHaveAttribute('aria-label', /Depth scale/);

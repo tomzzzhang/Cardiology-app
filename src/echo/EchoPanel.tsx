@@ -503,7 +503,7 @@ export default function EchoPanel({
         <span
           className="chip chip--tiny chip--warn panel-head__note--label"
           title="Simulated — not a recording of a patient"
-          data-testid="echo-panel-note"
+          data-testid="echo-simulated"
         >
           simulated
         </span>
