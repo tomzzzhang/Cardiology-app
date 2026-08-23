@@ -186,8 +186,18 @@ export function viewFacts(
   return facts;
 }
 
-/** The Pack tab's rows, so both tabs read the same way. */
-export function packFacts(pack: Pack, viewSummary: string, structures: number): ViewFact[] {
+/**
+ * The Pack tab's rows, so both tabs read the same way.
+ *
+ * `licenceState` is here rather than beside the picker because the approved
+ * design's top bar has room for the pack and its version and not for a second
+ * sentence about every pack whose rights are fine. `contracts/app-shell.md`
+ * rule 7 is kept by saying it here always AND by chipping the top bar whenever
+ * the state is anything but `confirmed`, which is the half that is actionable.
+ */
+export function packFacts(
+  pack: Pack, viewSummary: string, structures: number, licenceState: string,
+): ViewFact[] {
   return [
     {
       key: 'pack',
@@ -212,6 +222,12 @@ export function packFacts(pack: Pack, viewSummary: string, structures: number): 
       value: viewSummary,
       tone: 'plain',
       hint: 'Counted by family: a canon family is a single letter, and the rest name themselves.',
+    },
+    {
+      key: 'licence state',
+      value: licenceState,
+      tone: licenceState === 'licence confirmed' ? 'good' : 'warn',
+      hint: 'Whether the redistribution and modification rights for this pack are settled.',
     },
     {
       key: 'vetting',

@@ -32,10 +32,11 @@ test.describe('WebGL unavailable', () => {
 
     // Everything outside the viewer keeps working: the pack still loads and
     // validates, and the non-diagnostic disclaimer is still on screen.
-    await expect(page.getByTestId('pack-status')).toHaveAttribute('data-status', 'ok', {
+    await expect(page.getByTestId('app-shell')).toHaveAttribute('data-pack-status', 'ok', {
       timeout: 15_000,
     });
-    await expect(page.getByTestId('pack-status')).toContainText('Synthetic stub pack');
+    await page.getByTestId('inspector-tab-pack').click();
+    await expect(page.getByTestId('pack-facts')).toContainText('Synthetic stub pack');
     await expect(page.locator('body')).toContainText('not for diagnostic use');
 
     // The echo panel degrades the same way: it reports that it cannot render
@@ -43,6 +44,7 @@ test.describe('WebGL unavailable', () => {
     // threw here would take the disclaimer down with it.
     await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'unavailable');
     await expect(page.getByTestId('echo-unavailable')).toContainText('WebGL2');
+    await expect(page.getByTestId('echo-panel-note')).toBeVisible();
     await expect(page.getByTestId('echo-simulated')).toBeVisible();
     await expect(page.getByTestId('echo-depth-markers')).toHaveCount(0);
     await expect(page.getByTestId('echo-canvas')).not.toHaveAttribute('aria-label', /Depth scale/);

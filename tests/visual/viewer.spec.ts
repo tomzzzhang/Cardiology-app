@@ -51,9 +51,79 @@ async function structureCount(page: Page): Promise<number> {
  */
 async function enterExplore(page: Page): Promise<void> {
   await page.getByTestId('mode-explore').click();
-  await expect(page.getByTestId('structure-panel')).toBeVisible();
   await expect(page.getByTestId('anatomy-viewer'))
     .toHaveAttribute('data-viewer-mode', 'explore');
+  // The structure list is a tab of the inspector since 2026-08-23, and the
+  // inspector opens on `View`. Nothing below can see the list until it is the
+  // tab that is showing.
+  await openInspector(page, 'structures');
+  await expect(page.getByTestId('structure-panel')).toBeVisible();
+}
+
+/**
+ * Put the cutter in Free plane.
+ *
+ * The two radios became one two-state chip (`UI_DESIGN.2026-08-23` section 7
+ * puts `cutter-mode` in the Cut row), so "choose Free" is "press it if it is
+ * not already Free" rather than "click the Free radio".
+ */
+async function freeCutter(page: Page): Promise<void> {
+  const chip = page.getByTestId('cutter-mode');
+  if (await chip.getAttribute('data-mode') === 'echo') await chip.click();
+  await expect(chip).toHaveAttribute('data-mode', 'free');
+}
+
+/** And back, for the tests that need the plane following the view again. */
+async function echoCutter(page: Page): Promise<void> {
+  const chip = page.getByTestId('cutter-mode');
+  if (await chip.getAttribute('data-mode') === 'free') await chip.click();
+  await expect(chip).toHaveAttribute('data-mode', 'echo');
+}
+
+/** Show one inspector tab, opening the inspector first if it is on its rail. */
+async function openInspector(page: Page, tab: 'structures' | 'view' | 'pack'): Promise<void> {
+  if (await page.getByTestId('inspector-grip').count() > 0) {
+    await page.getByTestId('inspector-grip').click();
+  }
+  await page.getByTestId(`inspector-tab-${tab}`).click();
+}
+
+/* -------------------------------------------------------------------------- */
+/* the fan edge slider, which is the sweep                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Where the fan slider sits, in the track's own unit.
+ *
+ * The sweep scrubber was an `<input type=range>` beside the image and is now an
+ * edge slider ON it (`UI_DESIGN.2026-08-23` section 4), so `inputValue()` has
+ * nothing to read. The value is published as `aria-valuenow`, which is both the
+ * accessible value and the one this suite asserts on — a test seam that is also
+ * the thing a screen reader announces cannot quietly stop being true.
+ */
+async function fanValue(page: Page): Promise<number> {
+  const raw = await page.getByTestId('probe-fan-slider').getAttribute('aria-valuenow');
+  return Number(raw);
+}
+
+/** Put the fan slider at a fraction of its travel, by pointer, as a hand would. */
+async function setFan(page: Page, fraction: number): Promise<void> {
+  const box = await page.getByTestId('probe-fan-slider').boundingBox();
+  if (!box) throw new Error('the fan slider is not on screen');
+  // The track runs bottom-to-top, so 0 is the bottom of the box.
+  const y = box.y + box.height * (1 - fraction);
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.up();
+}
+
+/** One keyboard step of the fan slider, which is what a hospital desktop has. */
+async function stepFan(page: Page, direction: 'up' | 'down', times = 1): Promise<void> {
+  const slider = page.getByTestId('probe-fan-slider');
+  await slider.focus();
+  for (let press = 0; press < times; press += 1) {
+    await slider.press(direction === 'up' ? 'ArrowUp' : 'ArrowDown');
+  }
 }
 
 test('renders a non-blank WebGL canvas', async ({ page }) => {
@@ -87,10 +157,12 @@ test('loads and validates the stub content pack', async ({ page }) => {
   // pack whose contents are fixed by this repository, so it is the only one
   // that can pin loader behaviour without depending on ingest output.
   await page.goto('?freeze=1&pack=stub');
-  const status = page.getByTestId('pack-status');
-  await expect(status).toHaveAttribute('data-status', 'ok', { timeout: 15_000 });
-  await expect(status).toContainText('Synthetic stub pack');
-  await expect(status).toContainText('validated');
+  await expect(page.getByTestId('app-shell'))
+    .toHaveAttribute('data-pack-status', 'ok', { timeout: 15_000 });
+  await openInspector(page, 'pack');
+  const facts = page.getByTestId('pack-facts');
+  await expect(facts).toContainText('Synthetic stub pack');
+  await expect(facts).toContainText('validated');
   await expect(page.getByTestId('pack-error')).toHaveCount(0);
 });
 
@@ -100,13 +172,19 @@ test('renders the simulated echo over the real labelled volume', async ({ page }
 
   // The "simulated" label is a contract requirement (contracts/echo-renderer.md
   // "Honesty requirements"), not decoration. It must be on screen with the image.
-  // The standing safeguard: simulated echo is labelled simulated. The red
-  // banner over the image is gone (owner, 2026-08-19 — the flags are being
-  // reworked as a set); the statement is in the provenance line and the panel
-  // header, and it still has to be on screen.
+  // The standing safeguard: simulated echo is labelled simulated. The word is
+  // in the caption unconditionally, the full sentence is in the top bar, and
+  // the attribution is with the licence in the inspector's Pack tab. All three
+  // have to be reachable and the first two have to be on screen without one.
+  await expect(page.getByTestId('echo-panel-note')).toHaveText('simulated');
+  await expect(page.getByTestId('non-diagnostic-notice'))
+    .toContainText('not for diagnostic use');
+  await expect(page.getByTestId('echo-claim')).toContainText('draft');
+  await openInspector(page, 'pack');
   await expect(page.getByTestId('echo-simulated')).toBeVisible();
-  await expect(page.getByTestId('echo-panel-note')).toHaveText('Simulated');
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
+  await expect(page.getByTestId('echo-provenance')).toContainText('CC-BY-4.0');
+  // The CC BY attribution is a licence obligation, so it is beside the licence.
+  await expect(page.getByTestId('echo-provenance')).toContainText('Rodero');
 
   // The sector must contain real grey-level STRUCTURE. A renderer that
   // saturated to a flat white fan — which an earlier revision did — would pass
@@ -379,7 +457,7 @@ test('"Match echo" turns the model to the echo plane, and moves nothing else', a
 
   const anatomyBefore = await sample('.anatomy canvas');
   const echoBefore = await sample('[data-testid="echo-canvas"]');
-  const scrubBefore = await page.getByTestId('echo-scrub').inputValue();
+  const scrubBefore = await fanValue(page);
   const cutBefore = await page.getByTestId('cut-readout').textContent();
 
   /*
@@ -409,7 +487,7 @@ test('"Match echo" turns the model to the echo plane, and moves nothing else', a
 
   // CAMERA ONLY: the echo image, the sweep position and the cutter are untouched.
   expect(differing(echoBefore!, echoAfter!)).toBe(0);
-  expect(await page.getByTestId('echo-scrub').inputValue()).toBe(scrubBefore);
+  expect(await fanValue(page)).toBe(scrubBefore);
   expect(await page.getByTestId('cut-readout').textContent()).toBe(cutBefore);
 });
 
@@ -522,18 +600,18 @@ test('a drag moves what is under the pointer, and nothing else', async ({ page }
 
   // Handles exist only in Free mode: in Echo plane the cutter is not the
   // learner's to move, and the handles are neither drawn nor hittable.
-  await page.getByTestId('cutter-mode-free').click();
+  await freeCutter(page);
   const handles = await waitForHandles(page);
 
   const box = await panelOrigin(page);
-  const scrubBefore = await page.getByTestId('echo-scrub').inputValue();
+  const scrubBefore = await fanValue(page);
   const depthBefore = await page.getByTestId('cut-readout').textContent();
 
   // A handle: the plane turns while its depth `s` stays exactly where it was.
   const beforeCut = await sampleCanvas(page, '.anatomy canvas');
   await dragFrom(page, { x: box.x + handles[0].x, y: box.y + handles[0].y }, 120, 60);
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depthBefore);
-  expect(await page.getByTestId('echo-scrub').inputValue()).toBe(scrubBefore);
+  expect(await fanValue(page)).toBe(scrubBefore);
   expect(changed(beforeCut!, (await sampleCanvas(page, '.anatomy canvas'))!))
     .toBeGreaterThan(beforeCut!.length * 0.02);
 
@@ -545,65 +623,111 @@ test('a drag moves what is under the pointer, and nothing else', async ({ page }
   expect(changed(beforeCamera!, (await sampleCanvas(page, '.anatomy canvas'))!))
     .toBeGreaterThan(beforeCamera!.length * 0.05);
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depthBeforeOrbit);
-  expect(await page.getByTestId('echo-scrub').inputValue()).toBe(scrubBefore);
+  expect(await fanValue(page)).toBe(scrubBefore);
 });
 
-test('the probe control pad steps the sweep, and writes nothing else', async ({ page }) => {
+test('the fan edge slider is the sweep, and writes nothing else', async ({ page }) => {
   test.slow();
   /*
-   * The pad replaced a drag affordance — an arrow under the probe that scrubbed
-   * the sweep — and the replacement is not cosmetic. Positioning a transducer
-   * is not a drag: the probe turns about three of its OWN axes, a drag has two
-   * degrees of freedom and no way to say which it meant, and even the one
-   * motion a drag can express unambiguously is better served by a button that
-   * steps a known amount than by a gesture whose gain depends on where the
-   * camera happens to be.
+   * The probe control pad is gone (`UI_DESIGN.2026-08-23` section 4): every
+   * probe axis changes the echo image, so the controls belong to the echo panel
+   * and not to a 101 x 88 px overlay on the anatomy. The fan axis is an edge
+   * slider riding the image's own black margin, and INSIDE the authored band it
+   * is the sweep — the pose stays exactly `poseAt(probe, sweep, t)`, which is
+   * what lets the panel keep the view's name.
    *
-   * Locked, the pad's fan buttons write `t` and nothing else, through the same
-   * path the slider writes through — pinned as arithmetic in
-   * tests/unit/probeControl.test.ts. What this adds is the end-to-end half.
+   * The arithmetic is pinned in tests/unit/probeControl.test.ts. What this adds
+   * is the end-to-end half, and the negative claim: moving the sweep writes `t`
+   * and nothing else.
    */
   await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'ready', {
     timeout: 30_000,
   });
   await expect(page.getByTestId('anatomy-viewer')).not.toHaveAttribute('data-tilt-arrow', /.*/);
 
-  // Locked, only the fan pair exists: there is no on-track meaning for aiming
-  // within the plane or rolling the probe, so offering them would be offering
-  // controls that cannot do anything.
-  await expect(page.getByTestId('probe-pad')).toHaveAttribute('data-probe-pad', 'sweep');
+  // The pad and its eleven buttons are gone, and so is the Free probe toggle
+  // it existed alongside.
   for (const control of [
-    'probe-aim-left', 'probe-roll-cw', 'probe-closer', 'probe-recentre',
+    'probe-pad', 'probe-free', 'probe-fan-up', 'probe-fan-down',
+    'probe-aim-left', 'probe-aim-right', 'probe-roll-cw', 'probe-roll-ccw',
+    'probe-closer', 'probe-further', 'probe-restore-slot', 'echo-scrub',
   ]) {
-    await expect(page.getByTestId(control)).toHaveCount(0);
+    await expect(page.getByTestId(control), control).toHaveCount(0);
   }
 
   const viewName = await page.getByTestId('echo-view-name').textContent();
   const depthBefore = await page.getByTestId('cut-readout').textContent();
-  const start = Number(await page.getByTestId('echo-scrub').inputValue());
+  const start = await fanValue(page);
 
-  await page.getByTestId('probe-fan-up').click();
-  const forward = Number(await page.getByTestId('echo-scrub').inputValue());
+  // The track carries four numbers and only one of them is the value: the ends,
+  // the authored band, the saved pose, and where the probe is now.
+  const slider = page.getByTestId('probe-fan-slider');
+  const min = Number(await slider.getAttribute('aria-valuemin'));
+  const max = Number(await slider.getAttribute('aria-valuemax'));
+  expect(min).toBeLessThan(start);
+  expect(max).toBeGreaterThan(start);
+  await expect(page.getByTestId('probe-fan-slider-band')).toBeVisible();
+  await expect(page.getByTestId('probe-fan-slider-saved')).toBeVisible();
+
+  await stepFan(page, 'up');
+  const forward = await fanValue(page);
   expect(forward).toBeGreaterThan(start);
 
-  // The opposite button returns it exactly. A stepped control that does not
+  // The opposite direction returns it exactly. A stepped control that does not
   // reverse walks the probe every time a learner overshoots and corrects.
-  await page.getByTestId('probe-fan-down').click();
-  expect(Number(await page.getByTestId('echo-scrub').inputValue())).toBeCloseTo(start, 6);
+  await stepFan(page, 'down');
+  expect(await fanValue(page)).toBeCloseTo(start, 6);
 
-  // `t` is hard-clamped: no wrap at either end, however many presses land.
-  for (const control of ['probe-fan-up', 'probe-fan-down']) {
-    for (let press = 0; press < 30; press += 1) await page.getByTestId(control).click();
-    const t = Number(await page.getByTestId('echo-scrub').inputValue());
-    expect(t).toBeGreaterThanOrEqual(0);
-    expect(t).toBeLessThanOrEqual(1);
+  /*
+   * Hard-clamped at both ends: no wrap, however far the hand goes. Driven to
+   * each end by pointer and then pushed past it by key, which is the cheap way
+   * to reach the boundary — four hundred key presses through a WebGL redraw
+   * each is a minute and a half of nothing.
+   */
+  for (const [fraction, direction] of [[1, 'up'], [0, 'down']] as const) {
+    await setFan(page, fraction);
+    await stepFan(page, direction, 4);
+    const value = await fanValue(page);
+    expect(value).toBeGreaterThanOrEqual(min);
+    expect(value).toBeLessThanOrEqual(max);
   }
 
-  // The saved view is untouched: same name, same draft flag, and the cutter
-  // did not move either. Nothing a learner can do writes to `views[]`.
+  // Back inside the band, and the view's own claim comes back with the pose:
+  // the name, the draft flag, and a cutter that never moved.
+  await page.getByTestId('probe-recentre').click();
   await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
+  await expect(page.getByTestId('echo-claim')).toContainText('draft');
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depthBefore);
+});
+
+test('the sweep keeps the view, and leaving the band withdraws it', async ({ page }) => {
+  test.slow();
+  /*
+   * The band is the range the pack AUTHORED and the travel continues past it,
+   * because a real hand is not stopped there. What must not happen is the panel
+   * going on calling an out-of-band plane by the view's name.
+   */
+  await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'ready', {
+    timeout: 30_000,
+  });
+  const viewName = await page.getByTestId('echo-view-name').textContent();
+
+  // Inside the band: still the view, on its own track.
+  await setFan(page, 0.5);
+  await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'onTrack');
+
+  // Past the end of it: the same motion, and the claim goes.
+  await setFan(page, 1);
+  await expect(page.getByTestId('echo-view-name')).toContainText('not a saved view');
+  await expect(page.getByTestId('echo-claim')).toContainText('no longer the saved view');
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'free');
+
+  // Recenter is never disabled, and it puts the view back exactly.
+  await expect(page.getByTestId('probe-recentre')).toBeEnabled();
+  await page.getByTestId('probe-recentre').click();
+  await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'onTrack');
 });
 
 test('the echo-synced cutter follows the sweep, and the view is identical after', async ({ page }) => {
@@ -615,21 +739,21 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
    * the negative half — the view's name, its sweep value and its draft flag are
    * identical before and after every kind of cutter interaction there now is.
    */
-  await expect(page.getByTestId('cutter-mode-echo')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('cutter-mode-state')).toContainText('imaging plane');
+  await echoCutter(page);
+  await expect(page.getByTestId('cutter-mode')).toHaveText('Echo plane');
   // Echo-synced: the plane is not the learner's, so there is nothing to grab.
   expect(await handlePositions(page)).toHaveLength(0);
 
-  const viewName = await page.locator('.echo__header h2').textContent();
-  const sweepBefore = await page.getByTestId('echo-scrub').inputValue();
+  const viewName = await page.locator('.echo__header strong').textContent();
+  const sweepBefore = await fanValue(page);
 
   // Following, not aligned once: scrubbing moves the cut plane with the sweep.
   const beforeScrub = await sampleCanvas(page, '.anatomy canvas');
-  await page.getByTestId('echo-scrub').fill('0.05');
+  await setFan(page, 0.32);
   await page.waitForTimeout(500);
   expect(changed(beforeScrub!, (await sampleCanvas(page, '.anatomy canvas'))!))
     .toBeGreaterThan(beforeScrub!.length * 0.02);
-  await page.getByTestId('echo-scrub').fill(sweepBefore);
+  await page.getByTestId('probe-recentre').click();
   await page.waitForTimeout(500);
 
   /*
@@ -637,7 +761,7 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
    * the readout names the plane instead of a number, and the depth arrow that
    * would move it is not drawn, because the plane is not the learner's here.
    */
-  await expect(page.getByTestId('cut-readout')).toContainText('on echo plane');
+  await expect(page.getByTestId('cut-readout')).toContainText('echo plane');
 
   // The Cut checkbox stays live in both modes: turning the cut off to see the
   // whole heart WITH the fan on it is a thing worth being able to do.
@@ -651,10 +775,10 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
    * the wedge already shows where that plane is, and a second outline on it
    * would say there are two objects there.
    */
-  await page.getByTestId('cutter-mode-free').click();
+  await freeCutter(page);
   expect(await waitForHandles(page)).toHaveLength(4);
-  await expect(page.getByTestId('cutter-mode-state')).toContainText('Free cut');
-  await expect(page.getByTestId('cut-readout')).not.toContainText('on echo plane');
+  await expect(page.getByTestId('cutter-mode')).toHaveText('Free plane');
+  await expect(page.getByTestId('cut-readout')).not.toContainText('echo plane');
 
   // The echo panel does NOT blank in Free mode. The mode name carries the
   // distinction; blanking on every stray drag would be hostile now that the
@@ -663,9 +787,9 @@ test('the echo-synced cutter follows the sweep, and the view is identical after'
   await expect(page.getByTestId('echo-canvas')).toBeVisible();
 
   // And through all of it, the saved view is untouched.
-  await expect(page.locator('.echo__header h2')).toHaveText(viewName!);
-  await expect(page.getByTestId('echo-scrub')).toHaveValue(sweepBefore);
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
+  await expect(page.locator('.echo__header strong')).toHaveText(viewName!);
+  expect(await fanValue(page)).toBeCloseTo(sweepBefore, 6);
+  await expect(page.getByTestId('echo-claim')).toContainText('draft');
 });
 
 test('the affordances are present and hittable for the active pointer class', async ({ page }, testInfo) => {
@@ -677,16 +801,16 @@ test('the affordances are present and hittable for the active pointer class', as
   const expected = testInfo.project.name === 'phone-portrait' ? 'coarse' : 'fine';
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-pointer-class', expected);
 
-  await page.getByTestId('cutter-mode-free').click();
+  await freeCutter(page);
   const handles = await waitForHandles(page);
   expect(handles).toHaveLength(4);
 
-  // The probe control pad is buttons, so it is hittable by construction — but
-  // it has to be BIG ENOUGH, and that is a rule the CSS carries rather than the
-  // code. The manual phone harness still records its larger prototype cell.
-  const cell = await page.getByTestId('probe-fan-up').boundingBox();
+  // The probe's tier buttons are buttons, so they are hittable by construction
+  // — but they have to be BIG ENOUGH, and that is a rule the CSS carries rather
+  // than the code. `UI_DESIGN.2026-08-23` section 1 fixes it at 28 px.
+  const cell = await page.getByTestId('probe-roll-up').boundingBox();
   expect(cell).not.toBeNull();
-  const minimum = testInfo.project.name === 'phone-portrait' ? 30 : 22;
+  const minimum = testInfo.project.name === 'phone-portrait' ? 28 : 26;
   expect(Math.min(cell!.width, cell!.height)).toBeGreaterThanOrEqual(minimum);
 
   // Hittable, not merely published: a drag that starts on one really turns the
@@ -726,7 +850,7 @@ test('the wheel zooms without a modifier, in every mode', async ({ page }) => {
   };
 
   await wheelChangesTheView('echo mode, cutter synced');
-  await page.getByTestId('cutter-mode-free').click();
+  await freeCutter(page);
   await wheelChangesTheView('echo mode, cutter free');
 
   await page.getByTestId('mode-explore').click();
@@ -734,79 +858,65 @@ test('the wheel zooms without a modifier, in every mode', async ({ page }) => {
   await wheelChangesTheView('explore mode');
 });
 
-test('unlocking the probe withdraws the view\'s claim, and locking restores it', async ({ page }) => {
+test('every axis withdraws the view\'s claim, and Recenter restores it', async ({ page }) => {
   test.slow();
   /*
    * The probe is normally pinned to its view: every reachable pose is
    * `frameAt(probe, sweep, t)`, and that constraint is what lets the echo panel
-   * put a view's name on an image. Unlocking it is an explicit owner decision
-   * (2026-08-19), and it is paid for by LABELLING rather than by hiding.
+   * put a view's name on an image. Moving it off that track is an explicit
+   * owner decision (2026-08-19), and it is paid for by LABELLING rather than by
+   * hiding.
    *
-   * So the assertions here are about the label keeping step with the truth:
-   * the name and the draft flag survive the toggle alone, go the moment the
-   * probe is actually moved, and come back exactly when it is locked again.
+   * **The Free probe toggle is gone** (owner decision, 2026-08-23): movement
+   * withdraws the claim, not a toggle's state. So there is no state in which
+   * the probe is "unlocked but unmoved", and the assertions are simply that
+   * every axis really does retract the claim and that the way back really does
+   * restore it.
    */
   await expect(page.getByTestId('echo-panel')).toHaveAttribute('data-status', 'ready', {
     timeout: 30_000,
   });
   const viewName = await page.getByTestId('echo-view-name').textContent();
-  const scrubBefore = await page.getByTestId('echo-scrub').inputValue();
+  const scrubBefore = await fanValue(page);
 
-  // Unlocking alone changes nothing: the pose is still the view's pose, so the
-  // view's name is still true and must not be retracted.
-  await page.getByTestId('probe-free').check();
-  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'free');
-  await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
-  // The sweep no longer drives the probe, and says so rather than lying.
-  await expect(page.getByTestId('echo-scrub')).toBeDisabled();
-
-  // The pad grows the four controls that only mean something off the track.
-  await expect(page.getByTestId('probe-pad')).toHaveAttribute('data-probe-pad', 'free');
-  for (const control of [
-    'probe-aim-left', 'probe-aim-right', 'probe-roll-cw', 'probe-roll-ccw',
-    'probe-closer', 'probe-further', 'probe-recentre',
-  ]) {
-    await expect(page.getByTestId(control)).toBeVisible();
-  }
-
-  // Moving it retracts the claim — and each of the three axes does, since each
-  // one is a real motion off the saved track.
+  // Each of these is a real motion off the saved track, and each one is enough
+  // on its own. `Lift` is the only one that can be at a stop, so it is checked
+  // for reachability rather than assumed.
   const echoBefore = await sampleCanvas(page, '[data-testid="echo-canvas"]');
-  for (const control of ['probe-roll-cw', 'probe-aim-left', 'probe-fan-up', 'probe-closer']) {
+  for (const control of ['probe-roll-up', 'probe-range-up']) {
     await page.getByTestId(control).click();
   }
-
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'free');
   await expect(page.getByTestId('echo-view-name')).toContainText('not a saved view');
-  await expect(page.getByTestId('echo-provenance')).toContainText('Unvetted plane');
-  // The image really did move: a free plane that rendered the saved one
-  // would be the worst of both.
+  await expect(page.getByTestId('echo-claim')).toContainText('no longer the saved view');
+
+  // The image really did move: a free plane that rendered the saved one would
+  // be the worst of both.
   await page.waitForTimeout(600);
   expect(changed(echoBefore!, (await sampleCanvas(page, '[data-testid="echo-canvas"]'))!))
     .toBeGreaterThan(echoBefore!.length * 0.05);
 
   /*
-   * Recentre: back onto the saved track WITHOUT locking. A learner who has
-   * turned the probe somewhere unrecognisable should not have to toggle off and
-   * on to find their way back, and the way back has to restore the claim too —
-   * the pose really is the view's again.
+   * Recenter: back onto the saved track. The pose is REPLACED rather than
+   * merged, so the view comes back exactly — same name, same claim, same sweep
+   * position — and it is never disabled, because the way back has to be
+   * reachable from every state including the ones the other controls refuse.
    */
+  await expect(page.getByTestId('probe-recentre')).toBeEnabled();
   await page.getByTestId('probe-recentre').click();
-  await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
-  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'free');
-  await expect(page.getByTestId('probe-free')).toBeChecked();
-
-  // Locking discards the free pose rather than merging it, so the view comes
-  // back exactly — same name, same draft flag, same sweep position.
-  await page.getByTestId('probe-aim-right').click();
-  await page.getByTestId('probe-free').uncheck();
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'onTrack');
   await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
-  await expect(page.getByTestId('echo-provenance')).toContainText('Draft');
-  await expect(page.getByTestId('echo-scrub')).toBeEnabled();
-  expect(await page.getByTestId('echo-scrub').inputValue()).toBe(scrubBefore);
-  await expect(page.getByTestId('probe-aim-left')).toHaveCount(0);
+  await expect(page.getByTestId('echo-claim')).toContainText('draft');
+  expect(await fanValue(page)).toBeCloseTo(scrubBefore, 6);
+
+  // Choosing a different probe head changes the SECTOR WIDTH, which is a field
+  // of the pose, so it withdraws the claim too — and the head row says which
+  // head is on screen, which the app could not say at all before.
+  await page.getByTestId('probe-head-neo-45').click();
+  await expect(page.getByTestId('probe-head-neo-45')).toHaveClass(/chip--on/);
+  await expect(page.getByTestId('echo-view-name')).toContainText('not a saved view');
+  await page.getByTestId('probe-recentre').click();
+  await expect(page.getByTestId('echo-view-name')).toHaveText(viewName!);
 });
 
 /* --------------------------------------------------------------------------
@@ -821,19 +931,30 @@ test('Explore drops the probe entirely, and keeps the notice', async ({ page }) 
 
   // Everything that belongs to the probe is absent, not merely hidden.
   await expect(page.getByTestId('echo-panel')).toHaveCount(0);
-  await expect(page.getByTestId('match-echo')).toHaveCount(0);
-  await expect(page.getByTestId('beam-dim')).toHaveCount(0);
   await expect(page.getByTestId('probe-free')).toHaveCount(0);
   await expect(page.getByTestId('probe-pad')).toHaveCount(0);
+  await expect(page.getByTestId('probe-fan-slider')).toHaveCount(0);
+  await expect(page.getByTestId('probe-aim-slider')).toHaveCount(0);
+
+  /*
+   * Beam, Level and Match echo have no meaning without a probe, so they keep
+   * their place in the Display row and DIM rather than leaving. A control that
+   * disappears is a control the learner has to re-find when it comes back, and
+   * `UI_DESIGN.2026-08-23` section 1 forbids a conditional control sharing a
+   * wrap line with an unconditional one.
+   */
+  await expect(page.getByTestId('beam-dim')).toBeDisabled();
+  await expect(page.getByTestId('match-echo')).toBeDisabled();
+  await expect(page.getByTestId('horizon-lock')).toBeDisabled();
 
   // There is no probe to sync to, so the cutter is forced free — and says so.
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-cutter-mode', 'free');
-  await expect(page.getByTestId('cutter-mode-state')).toContainText('Explore');
-  await expect(page.getByTestId('cutter-mode-echo')).toHaveCount(0);
+  await expect(page.getByTestId('cutter-mode')).toHaveAttribute('data-mode', 'free');
 
   // The non-diagnostic notice is NOT behind a mode. `contracts/app-shell.md`
   // rule 4: simulated labelling and the notice are always present.
-  await expect(page.locator('.shell__footer')).toContainText('not for diagnostic use');
+  await expect(page.getByTestId('non-diagnostic-notice'))
+    .toContainText('not for diagnostic use');
 
   // The cutter still works here — this is the mode for inspecting the model.
   await page.getByTestId('cut-enabled').check();
@@ -877,7 +998,7 @@ test('scrubbing the sweep changes the image', async ({ page }) => {
     });
 
   const before = await sample();
-  await page.getByTestId('echo-scrub').fill('1');
+  await setFan(page, 1);
   await page.waitForTimeout(500);
   const after = await sample();
 
@@ -906,12 +1027,12 @@ test('the wedge and the echo move together on one scrub value', async ({ page })
   const changed = (before: number[], after: number[]) =>
     before.reduce((count, value, i) => count + (value === after[i] ? 0 : 1), 0) / before.length;
 
-  await page.getByTestId('echo-scrub').fill('0');
+  await setFan(page, 0);
   await page.waitForTimeout(600);
   const anatomyStart = await sample('.anatomy canvas');
   const echoStart = await sample('[data-testid="echo-canvas"]');
 
-  await page.getByTestId('echo-scrub').fill('1');
+  await setFan(page, 1);
   await page.waitForTimeout(600);
   const anatomyEnd = await sample('.anatomy canvas');
   const echoEnd = await sample('[data-testid="echo-canvas"]');
@@ -958,8 +1079,8 @@ test('the cut renders solid caps, not a hollow shell', async ({ page }) => {
    * writes the depth value, and a write of our own that lands before React
    * flushes that would simply be overwritten.
    */
-  await page.getByTestId('cutter-mode-free').click();
-  await expect(page.getByTestId('cut-readout')).not.toContainText('on echo plane');
+  await freeCutter(page);
+  await expect(page.getByTestId('cut-readout')).not.toContainText('echo plane');
 
   const exactPaletteHits = async () =>
     page.evaluate(() => {
@@ -1039,7 +1160,7 @@ test('no unpublished pack is reachable in the production build', async ({ page }
 
   // And a deep link to one fails visibly rather than rendering a blank screen.
   await page.goto('?freeze=1&pack=normal-alberta-neonatal');
-  await expect(page.getByTestId('pack-status')).toHaveAttribute('data-status', 'error', {
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-pack-status', 'error', {
     timeout: 15_000,
   });
   await expect(page.getByTestId('pack-error')).toContainText('not published');
@@ -1079,14 +1200,23 @@ test('the picker offers exactly what the build ships', async ({ page }) => {
       await expect(select.locator(`option[value="${entry.id}"]`)).toHaveCount(1);
     }
     expect(await select.locator('option').count()).toBe(offered.length);
-    // Nothing on the deployed site is unpublished, so nothing may say it is.
-    await expect(picker.locator('.picker__tag--unpublished')).toHaveCount(0);
   }
 
-  // The licence state of whatever is showing is stated, always. A pack with no
-  // licence state is the failure check:provenance exists to prevent, shown to a
-  // learner.
-  await expect(picker.locator('.picker__tag')).not.toHaveCount(0);
+  /*
+   * The licence state of whatever is showing is stated, always — in the
+   * inspector's Pack tab since 2026-08-23, because the approved top bar has
+   * room for the pack and its version and not for a second sentence about every
+   * pack whose rights are fine. A pack with no licence state is the failure
+   * `check:provenance` exists to prevent, shown to a learner.
+   *
+   * The ACTIONABLE half stays beside the control that chose it: a pack whose
+   * rights are not confirmed, or that will not ship, is chipped in the top bar.
+   * Nothing on the deployed site is either, so nothing may say it is.
+   */
+  await openInspector(page, 'pack');
+  await expect(page.getByTestId('fact-licence-state')).toContainText('licence confirmed');
+  await expect(picker.locator('.chip--warn')).toHaveCount(0);
+  await expect(picker.locator('.chip--bad')).toHaveCount(0);
 
   /*
    * THE FIXTURE IS NEVER OFFERED. It is published on purpose — the visual suite
@@ -1109,9 +1239,10 @@ test('the picker offers exactly what the build ships', async ({ page }) => {
    */
   expect((await page.request.get('packs/stub/pack.json')).status()).toBe(200);
   await page.goto('?freeze=1&pack=stub');
-  await expect(page.getByTestId('pack-status')).toContainText('Synthetic stub pack', {
-    timeout: 15_000,
-  });
+  await expect(page.getByTestId('app-shell'))
+    .toHaveAttribute('data-pack-status', 'ok', { timeout: 15_000 });
+  await openInspector(page, 'pack');
+  await expect(page.getByTestId('pack-facts')).toContainText('Synthetic stub pack');
   // And the picker still does not offer it, even while it is what is on screen.
   await expect(page.getByTestId('pack-option-stub')).toHaveCount(0);
 });
@@ -1124,7 +1255,7 @@ test('no console errors on load', async ({ page }) => {
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('?freeze=1');
-  await expect(page.getByTestId('pack-status')).toHaveAttribute('data-status', 'ok', {
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-pack-status', 'ok', {
     timeout: 15_000,
   });
 
@@ -1286,7 +1417,15 @@ test('the structure list is operable from the keyboard', async ({ page }) => {
 test('Echo mode has no structure list and no click-to-isolate', async ({ page }) => {
   const viewer = page.getByTestId('anatomy-viewer');
   await expect(viewer).toHaveAttribute('data-viewer-mode', 'echo');
+  /*
+   * The tab is still THERE and says why it is empty, which the panel that
+   * simply vanished never did. Going blank and explaining are different
+   * claims, and the second is the one the restriction deserves.
+   */
+  await openInspector(page, 'structures');
   await expect(page.getByTestId('structure-panel')).toHaveCount(0);
+  await expect(page.getByTestId('structures-echo-note'))
+    .toContainText('imaging a whole heart');
 
   const total = await structureCount(page);
   const box = (await page.locator('.anatomy canvas').boundingBox())!;
@@ -1308,6 +1447,7 @@ test('an isolate made in Explore does not follow the learner into Echo', async (
 
   // And it is still there on the way back: the isolate was about the model.
   await page.getByTestId('mode-explore').click();
+  await openInspector(page, 'structures');
   await expect(viewer).toHaveAttribute('data-drawn-structures', '1');
 });
 
@@ -1323,13 +1463,19 @@ test('the horizon lock is offered in Echo only, and defaults off', async ({ page
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'on');
 
   /*
-   * Explore does not offer it at all. Free inspection is the point there and
-   * the turntable was removed because it could not reach every angle
-   * (`docs/observations.md` entry 35); the lock leaves with the mode rather
-   * than following a learner into one that does not offer it.
+   * Explore does not offer it. Free inspection is the point there and the
+   * turntable was removed because it could not reach every angle
+   * (`docs/observations.md` entry 35), so the lock has no meaning in that mode.
+   *
+   * It DIMS rather than leaving, since 2026-08-23: `UI_DESIGN.2026-08-23`
+   * section 1 forbids a conditional control sharing a wrap line with one that
+   * is always there, and the fix is that a group which can be switched off
+   * keeps its space. A control that disappears is one the learner has to
+   * re-find when it comes back.
    */
   await page.getByTestId('mode-explore').click();
-  await expect(page.getByTestId('horizon-lock')).toHaveCount(0);
+  await expect(page.getByTestId('horizon-lock')).toBeDisabled();
+  await expect(page.getByTestId('horizon-lock')).not.toBeChecked();
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
 });
 
@@ -1355,9 +1501,18 @@ test('the apex toggle flips the echo panel and never the model', async ({ page }
   const before = await anatomy();
   const framesBefore = await echoFrames();
 
-  await expect(page.getByTestId('apex-flip')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByTestId('apex-flip').click();
-  await expect(page.getByTestId('apex-flip')).toHaveAttribute('aria-pressed', 'true');
+  /*
+   * A two-position SWITCH, not a Flip apex button. A button says what would
+   * happen; a switch says where you are, which is the question a learner
+   * looking at an unfamiliar sector actually has — so its state is
+   * `aria-checked` and its drawn position is `data-position`.
+   */
+  const apex = page.getByTestId('apex-flip');
+  await expect(apex).toHaveAttribute('aria-checked', 'false');
+  await expect(apex).toHaveAttribute('data-position', 'down');
+  await apex.click();
+  await expect(apex).toHaveAttribute('aria-checked', 'true');
+  await expect(apex).toHaveAttribute('data-position', 'up');
 
   // The echo redrew; the anatomy did not move at all.
   expect(await echoFrames()).toBeGreaterThan(framesBefore);
@@ -1365,8 +1520,8 @@ test('the apex toggle flips the echo panel and never the model', async ({ page }
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
 
   // Pressing it again is the pack's authored orientation back, exactly.
-  await page.getByTestId('apex-flip').click();
-  await expect(page.getByTestId('apex-flip')).toHaveAttribute('aria-pressed', 'false');
+  await apex.click();
+  await expect(apex).toHaveAttribute('aria-checked', 'false');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -1405,8 +1560,8 @@ test('the two panels are one pair, to the pixel', async ({ page }, testInfo) => 
     /* Every row under a canvas, on both sides, with the card it belongs to. */
     const rowInsets: { name: string; inset: number }[] = [];
     const pairs: [string, string][] = [
-      ['.anatomy-panel', '.anatomy-panel .cutter-mode, .anatomy-panel .cutter'],
-      ['.echo', '.echo__display, .echo__scrub, .echo__provenance'],
+      ['.anatomy-panel', '.anatomy-panel .shelf > *'],
+      ['.echo', '.echo .shelf > *'],
     ];
     for (const [cardSelector, rowSelector] of pairs) {
       const card = document.querySelector(cardSelector)!.getBoundingClientRect();
@@ -1429,9 +1584,9 @@ test('the two panels are one pair, to the pixel', async ({ page }, testInfo) => 
     }
 
     const controlHeights = [...document.querySelectorAll<HTMLElement>(
-      '.cutter button, .cutter-mode__button, .cutter__toggle, .echo__flip',
+      '.shelf .chip, .shelf button, .shelf label',
     )].map((element) => ({
-      name: element.className || element.tagName,
+      name: element.dataset.testid ?? (element.className || element.tagName),
       height: Math.round(element.getBoundingClientRect().height * 10) / 10,
     }));
 
@@ -1440,6 +1595,8 @@ test('the two panels are one pair, to the pixel', async ({ page }, testInfo) => 
       echoHead: box('.echo__header'),
       anatomyCanvas: box('.anatomy canvas'),
       echoCanvas: box('[data-testid=echo-canvas]'),
+      anatomyShelf: box('.anatomy-panel .shelf'),
+      echoShelf: box('.echo .shelf'),
       rowInsets,
       controlHeights,
     };
@@ -1466,6 +1623,18 @@ test('the two panels are one pair, to the pixel', async ({ page }, testInfo) => 
     heights.size,
     `controls are ${[...heights].join(', ')} px tall: ${JSON.stringify(measured.controlHeights)}`,
   ).toBe(1);
+  expect([...heights][0]).toBe(28);
+
+  /*
+   * 4. The two shelves are the same height, which is what makes the images end
+   *    level whatever either panel puts in its own.
+   *
+   * `UI_DESIGN.2026-08-23` section 1 fixes it at 120 px: three label-left rows
+   * on the anatomy, four label-above tiers plus the probe-head row on the echo.
+   */
+  expect(measured.anatomyShelf!.height).toBe(120);
+  expect(measured.echoShelf!.height).toBe(120);
+  expect(measured.anatomyHead!.height).toBe(32);
 });
 
 /* -------------------------------------------------------------------------- */
@@ -1592,7 +1761,8 @@ test('Explore draws no probe, on a pack that has views and on one that has none'
     await expect(viewer).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
 
     await expect(viewer).toHaveAttribute('data-probe', 'absent');
-    await expect(page.getByTestId('probe-pad')).toHaveCount(0);
+    await expect(page.getByTestId('probe-fan-slider')).toHaveCount(0);
+    await expect(page.getByTestId('probe-aim-slider')).toHaveCount(0);
   }
 
   // And it comes back in Echo, so the assertion above is about the mode rather
@@ -1604,42 +1774,38 @@ test('Explore draws no probe, on a pack that has views and on one that has none'
 });
 
 /**
- * The locked pad has a centre, and it is the way back from a scrub.
+ * The saved pose is where the slider's green tick is, and Recenter goes there.
  *
- * It used to be a dead `<span>` — the middle of the cross existed only to make
- * four arms read as one control — so the learner's only way back from a scrub
- * was pressing the opposite arrow the same number of times. Reported from the
- * app as "at least have the centre d-pad button".
+ * The pad's centre used to be the way back from a scrub, and it went to a flat
+ * `t = 0.5` on the belief that a sweep runs from one extreme to the other
+ * THROUGH the view it is named for. Two of `normal-rodero`'s four sweeps are
+ * not symmetric, so the middle is not the view: B1's tilt runs -18 to 22
+ * degrees and C2's translation starts at its authored level. `sweepHomeT` reads
+ * the range instead of assuming it, and Recenter uses it.
  */
-test('the locked pad’s centre returns the sweep to the view’s reference', async ({ page }) => {
-  const home = page.getByTestId('probe-home');
-  const scrub = page.getByTestId('echo-scrub');
+test('Recenter returns the probe to the pose the view saved', async ({ page }) => {
+  const recentre = page.getByTestId('probe-recentre');
 
-  /*
-   * HOME IS THE MIDDLE, not the start. A sweep runs from one extreme to the
-   * other THROUGH the view it is named for, which is why the app opens at 0.5;
-   * a centre button that went to 0 would be a "home" control going somewhere
-   * that is not home. `SWEEP_HOME_T` is the one place that number lives now.
-   */
-  await expect(home).toBeVisible();
-  await expect(home).toBeDisabled();
-  await expect(scrub).toHaveValue('0.5');
+  // The saved pose is the sweep's ZERO by construction: `poseAtSweepValue`
+  // offsets the authored pose by the value, so zero is the authored pose.
+  const saved = Number(await page.getByTestId('probe-fan-slider').getAttribute('aria-valuenow'));
+  expect(saved).toBeCloseTo(0, 6);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe-lock', 'onTrack');
 
-  await page.getByTestId('probe-fan-up').click();
-  await page.getByTestId('probe-fan-up').click();
-  await expect(home).toBeEnabled();
-  expect(Number(await scrub.inputValue())).toBeGreaterThan(0.5);
+  await stepFan(page, 'up', 4);
+  expect(await fanValue(page)).toBeGreaterThan(saved);
 
-  await home.click();
-  await expect(scrub).toHaveValue('0.5');
-  await expect(home).toBeDisabled();
+  // Never disabled: the way back has to be reachable from every state.
+  await expect(recentre).toBeEnabled();
+  await recentre.click();
+  expect(await fanValue(page)).toBeCloseTo(saved, 6);
 
   // And it works from the other side too, so it is a reference rather than a
   // ceiling the sweep happens to start at.
-  await page.getByTestId('probe-fan-down').click();
-  expect(Number(await scrub.inputValue())).toBeLessThan(0.5);
-  await home.click();
-  await expect(scrub).toHaveValue('0.5');
+  await stepFan(page, 'down', 4);
+  expect(await fanValue(page)).toBeLessThan(saved);
+  await recentre.click();
+  expect(await fanValue(page)).toBeCloseTo(saved, 6);
 });
 
 test('app shell screenshot', async ({ page }, testInfo) => {
@@ -1651,7 +1817,7 @@ test('app shell screenshot', async ({ page }, testInfo) => {
       'seed one with `npm run test:visual:update` on the target platform (wave 1)',
   );
 
-  await expect(page.getByTestId('pack-status')).toHaveAttribute('data-status', 'ok', {
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-pack-status', 'ok', {
     timeout: 15_000,
   });
   await expect(page).toHaveScreenshot('app-shell.png', { fullPage: true });
@@ -1687,8 +1853,21 @@ test('the learner build has no authoring surface, in either mode', async ({ page
     expect(await page.getByTestId('anatomy-viewer')
       .getAttribute('data-authoring-camera-orientation')).toBeNull();
     await expect(page.getByTestId('authoring-export')).toHaveCount(0);
-    await expect(page.getByTestId('probe-restore-slot')).toHaveCount(0);
+    await expect(page.getByTestId('authoring-strip')).toHaveCount(0);
+    await expect(page.getByTestId('authoring-badge')).toHaveCount(0);
+    await expect(page.getByTestId('view-full-heart')).toHaveCount(0);
     await expect(page.getByText('Place from camera')).toHaveCount(0);
+    /*
+     * The view band a LEARNER sees is the pack's OWN views. The canon-driven
+     * band shows nineteen slots of which seven cannot be built and six are
+     * empty, and it lives under `src/authoring/` for exactly that reason — a
+     * learner has no use for a work list, and `check:authoring-absent` asserts
+     * the module is not in this bundle at all.
+     */
+    for (const empty of ['view-chip-d1-high-parasternal-ductal',
+      'view-chip-e1-suprasternal-long-axis', 'view-chip-a1-subcostal-coronal-situs']) {
+      await expect(page.getByTestId(empty), empty).toHaveCount(0);
+    }
   }
 });
 
@@ -1698,9 +1877,9 @@ test('the learner build opens no IndexedDB database at all', async ({ page }) =>
     timeout: 30_000,
   });
   // Exercise the controls a learner has, so this is not merely "nothing has
-  // happened yet": unlock the probe, step it, cut, and switch modes.
-  await page.getByTestId('probe-free').check();
-  await page.getByTestId('probe-fan-up').click();
+  // happened yet": move the probe on two axes, cut, and switch modes.
+  await stepFan(page, 'up', 3);
+  await page.getByTestId('probe-roll-up').click();
   await page.getByTestId('cut-enabled').uncheck();
   await page.getByTestId('mode-explore').click();
 
@@ -1734,19 +1913,28 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
   await expect(viewer).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   await expect(viewer).toHaveAttribute('data-chest', 'loaded', { timeout: 30_000 });
 
-  const show = page.getByTestId('chest-show');
-  await expect(show).not.toBeChecked(); // off by default: the chest is opt-in
+  /*
+   * THERE IS NO MASTER CHEST TOGGLE, and that is the design's decision rather
+   * than an omission (`UI_DESIGN.2026-08-23` section 3). Skin, skeleton and
+   * lungs ARE the chest: if all three are off there is no chest, so a parent
+   * would be a fourth state with no independent meaning. All three start off —
+   * the chest is a composite rather than a patient, and turning it on changes
+   * what the app IS on first load.
+   */
+  await expect(page.getByTestId('chest-show')).toHaveCount(0);
+  for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
+    await expect(page.getByTestId(control), control).not.toBeChecked();
+  }
+  // Fit dims with the three children it would have had a parent for.
+  await expect(page.getByTestId('chest-fit')).toBeDisabled();
 
   const before = {
     structures: await viewer.getAttribute('data-structure-count'),
     drawn: await viewer.getAttribute('data-drawn-structures'),
   };
 
-  await show.check();
-  await expect(page.getByTestId('chest-skin')).toBeVisible();
-  await expect(page.getByTestId('chest-skeleton')).toBeVisible();
-  await expect(page.getByTestId('chest-lungs')).toBeVisible();
-  await expect(page.getByTestId('chest-fit')).toBeVisible();
+  await page.getByTestId('chest-skin').check();
+  await expect(page.getByTestId('chest-fit')).toBeEnabled();
 
   // Showing a chest adds no structures: the list is the pack's, and the pack
   // has no ribs in it.
@@ -1755,19 +1943,28 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
 
   // Each group toggles without disturbing the heart.
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await page.getByTestId(control).uncheck();
-    await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
     await page.getByTestId(control).check();
+    await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
+    await page.getByTestId(control).uncheck();
   }
 
-  // Transparency is a live control, not a fixed style.
-  const opacity = page.getByTestId('chest-skin-opacity');
-  await opacity.fill('0.4');
-  await expect(opacity).toHaveValue('0.4');
+  /*
+   * Transparency is a live control and it is PER LAYER now, in Model settings —
+   * it is a property of the model rather than of what is on screen, and only
+   * the skin ever had one.
+   */
+  await page.getByTestId('model-settings-toggle').click();
+  const skinOpacity = page.getByTestId('body-opacity-skin');
+  // The shipped default is the mean of the control's own groups, from
+  // `GROUP_STYLE`; one press of the stepper is two percentage points.
+  await expect(skinOpacity).toContainText('6%');
+  await page.getByTestId('body-opacity-skin-up').click();
+  await expect(skinOpacity).toContainText('8%');
+  await expect(page.getByTestId('body-opacity-skeleton')).toContainText('25%');
+  await expect(page.getByTestId('body-opacity-lungs')).toContainText('14%');
+  await page.getByTestId('model-settings-toggle').click();
 
-  // Hiding it again leaves no trace on the heart.
-  await show.uncheck();
-  await expect(page.getByTestId('chest-skin')).toHaveCount(0);
+  // Turning every layer off leaves no trace on the heart.
   await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
 });
 
@@ -1780,7 +1977,7 @@ test('an explicit Fit frames the chest, and Reset gives the heart back', async (
   // Showing the chest must NOT reframe on its own. That is the whole reason
   // Fit is a button: the heart is the subject and stays framed as one.
   const framedOnHeart = await viewer.screenshot();
-  await page.getByTestId('chest-show').check();
+  await page.getByTestId('chest-skeleton').check();
   await page.getByTestId('chest-fit').click();
   await page.waitForTimeout(1200);
   const framedOnChest = await viewer.screenshot();
@@ -1803,9 +2000,16 @@ test('a chest that fails to load leaves the heart and the echo working', async (
   await expect(viewer).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   await expect(viewer).toHaveAttribute('data-chest', 'failed', { timeout: 30_000 });
 
-  // The honest warning, and no controls for a chest that is not there.
-  await expect(page.getByTestId('chest-failed')).toBeVisible();
-  await expect(page.getByTestId('chest-show')).toHaveCount(0);
+  /*
+   * The honest statement, and no controls for a chest that is not there. The
+   * Body ROW keeps its place and says why it is empty rather than collapsing:
+   * a row that vanishes moves every row below it, which is the failure the
+   * fixed-row rule exists to stop.
+   */
+  await expect(page.getByTestId('row-body')).toBeVisible();
+  await expect(page.getByTestId('chest-unavailable'))
+    .toContainText('could not be loaded');
+  await expect(page.getByTestId('chest-skin')).toHaveCount(0);
 
   // The heart is untouched.
   await expect(viewer).toHaveAttribute('data-structure-count', '24');

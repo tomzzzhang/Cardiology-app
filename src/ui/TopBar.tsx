@@ -67,7 +67,12 @@ export default function TopBar({
         * detail. The licence and publication tags moved to the inspector's Pack
         * tab, where the rest of the provenance is.
         */}
-      <label className="topbar__pack" data-hint="Which heart model is loaded.">
+      <label
+        className="topbar__pack"
+        data-hint="Which heart model is loaded."
+        data-testid="pack-picker"
+        data-picker={entries.length === 1 ? 'single' : 'list'}
+      >
         <span className="visually-hidden">Model</span>
         {entries.length === 1 ? (
           <strong data-testid="pack-only">{entries[0].displayName}</strong>
@@ -105,6 +110,17 @@ export default function TopBar({
             not published
           </span>
         )}
+        {/*
+          * The licence STATE, and only when it is not `confirmed`.
+          *
+          * `contracts/app-shell.md` rule 7 requires every offered pack to carry
+          * its licence state where it is chosen, and the confirmed case now
+          * says so in the inspector's Pack tab instead — the approved design's
+          * top bar has room for the pack and its version and not for a second
+          * sentence about every pack that is fine. What stays HERE is the
+          * actionable half: a pack whose redistribution rights are not settled
+          * says so beside the control that chose it, unmissably.
+          */}
         {current && current.licenseState !== 'confirmed' && (
           <span
             className="chip chip--tiny chip--warn"

@@ -70,7 +70,11 @@ import {
 } from './viewer/modelSettings.ts';
 import { loadPackById, PackLoadError, resolveAsset, type LoadedPack } from './packs/loadPack.ts';
 import { IDENTITY_TRANSFORM, rigidTransform, type RigidTransform } from './viewer/bodyFrame.ts';
-import { DEFAULT_PACK_ID } from './packs/published.ts';
+import {
+  DEFAULT_PACK_ID,
+  LICENSE_STATE_LABEL,
+  cataloguedPacks,
+} from './packs/published.ts';
 import { isExploreOnly } from './schema/packV0.ts';
 import { SHOW_ALL, type Visibility } from './viewer/visibility.ts';
 
@@ -691,7 +695,15 @@ export default function App() {
   }, [currentPose, imagingViewActive, measure]);
 
   return (
-    <main className="shell">
+    /*
+     * `data-pack-status` is the shell's own load seam.
+     *
+     * It was an attribute of the CONTENT PACK panel, which is now a tab of the
+     * inspector and therefore behind a click. Whether the pack loaded is a fact
+     * about the whole screen rather than about one tab of it, so it is stated
+     * where the screen is.
+     */
+    <main className="shell" data-testid="app-shell" data-pack-status={packState.status}>
       {/*
         * One hover hint for every control, after a three-second pause. It reads
         * the `title` each control already carries, so nothing here has to be
@@ -925,6 +937,10 @@ export default function App() {
               visibility={visibility}
               onVisibilityChange={setVisibility}
               view={view}
+              licenceState={LICENSE_STATE_LABEL[
+                cataloguedPacks(false).find((entry) => entry.id === packId)?.licenseState
+                ?? 'unconfirmed'
+              ]}
               pose={imagingViewActive ? currentPose : null}
               measured={measured}
               offTrack={offTrack}

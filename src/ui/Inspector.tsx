@@ -42,6 +42,8 @@ export interface InspectorProps {
   visibility: Visibility;
   onVisibilityChange: (next: Visibility) => void;
   view: PackView | undefined;
+  /** What the catalogue says about this pack's redistribution rights. */
+  licenceState: string;
   pose: ProbePose | null;
   measured: MeasuredProbe;
   offTrack: boolean;
@@ -79,7 +81,7 @@ function Facts({ facts, testId }: { facts: readonly ViewFact[]; testId: string }
 
 export default function Inspector({
   open, onToggle, tab, onChooseTab, pack, structuresLive, visibility, onVisibilityChange,
-  view, pose, measured, offTrack,
+  view, pose, measured, offTrack, licenceState,
 }: InspectorProps) {
   const [query, setQuery] = useState('');
 
@@ -89,6 +91,11 @@ export default function Inspector({
   );
   const total = useMemo(() => structureCount(pack), [pack]);
   const shown = groupedCount(groups);
+  const isolatedLabel = visibility.isolated === null
+    ? null
+    : pack.meshes.structures
+      .find((structure) => structure.id === visibility.isolated)?.display_label
+      ?? visibility.isolated;
 
   if (!open) {
     return (
@@ -172,6 +179,15 @@ export default function Inspector({
                 All
               </button>
             </div>
+
+            {/* How to get the rest back. An isolate is easy to reach and, on a
+                model with no other structures on screen, easy to be stuck in. */}
+            {isolatedLabel !== null && (
+              <p className="inspector__empty" data-testid="structure-isolated">
+                Showing only <strong>{isolatedLabel}</strong>. Click it again, or empty space on
+                the model, for the whole heart.
+              </p>
+            )}
 
             {groups.map((group) => (
               <div key={group.key} className="structures__group">
@@ -258,7 +274,9 @@ export default function Inspector({
         {tab === 'pack' && (
           <>
             <Facts
-              facts={packFacts(pack, describeViewCounts(pack), structureCount(pack))}
+              facts={packFacts(
+                pack, describeViewCounts(pack), structureCount(pack), licenceState,
+              )}
               testId="pack-facts"
             />
             {/*
