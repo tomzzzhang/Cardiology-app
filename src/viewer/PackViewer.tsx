@@ -186,6 +186,15 @@ interface PackViewerProps {
   onFreePoseChange?: (pose: ProbePose | null) => void;
   /** Authoring-only presentation state, lifted so the echo can label and fade it honestly. */
   onViewTransitionChange?: (state: { active: boolean; echoOpacity: number }) => void;
+  /**
+   * AUTHORING: the `view_id` a `?view=` link opened, if one did.
+   *
+   * Passed straight through to the selector so it names what is on screen. It
+   * is a SEED and not a command: the pose is already the one the deep link
+   * asked for, on its own saved track, and re-applying it would swap a locked
+   * pose for an identical free one.
+   */
+  deepLinkViewId?: string;
   /** Exact saved authoring pose currently shown; null once the probe is changed by hand. */
   onAuthoringWorkingViewChange?: (view: AuthoringViewIdentity | null) => void;
   /**
@@ -298,7 +307,7 @@ export default function PackViewer({
   scrub, viewIndex = 0, hidden, mode = 'echo', frameUrls,
   freePose = null, onScrubChange, onFreePoseChange, onStructureClick, apexFlipped = false,
   imagingActive = true, onImagingActiveChange, isolatedLabel = null,
-  onViewTransitionChange, onAuthoringWorkingViewChange,
+  onViewTransitionChange, onAuthoringWorkingViewChange, deepLinkViewId,
 }: PackViewerProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   /*
@@ -3661,6 +3670,7 @@ export default function PackViewer({
             seeds={authoringSeeds}
             template={view ? { fan: view.probe.fan, display: view.probe.display } : undefined}
             standoffOverrideMm={pack.interaction?.authoring_standoff_mm}
+            deepLinkViewId={deepLinkViewId}
             readAnchor={() => apiRef.current?.viewAnchor() ?? null}
             currentPose={freePose}
             transitioning={poseTransitioning}

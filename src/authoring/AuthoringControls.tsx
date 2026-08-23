@@ -45,7 +45,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ProbePose } from '../schema/packV0.ts';
 import { anchoredPose, defaultTemplate, type AnchorReport, type ViewAnchor } from './anchor.ts';
 import {
-  MAX_CUSTOM_SLOTS, mergeSlots, nextCustomSlotId, restoredPose,
+  MAX_CUSTOM_SLOTS, mergeSlots, nextCustomSlotId, restoredPose, standardSlotId,
   type SavedSlot, type Slot, type SlotSeed,
 } from './slots.ts';
 import { deleteSlot, loadSlots, saveSlot } from './slotStore.ts';
@@ -59,6 +59,16 @@ export interface AuthoringControlsProps {
   seeds: readonly SlotSeed[];
   template?: Pick<ProbePose, 'fan' | 'display'>;
   standoffOverrideMm?: number;
+  /**
+   * The `view_id` a `?view=` link put on screen, if one did.
+   *
+   * The selector starts on it rather than on `None — full heart`, because the
+   * deep link has already chosen. It is not applied: the pose the link opened
+   * is the pack's own, locked to its own sweep, and calling `selectView` here
+   * would replace that with an identical free pose and withdraw the view's
+   * name for no reason.
+   */
+  deepLinkViewId?: string;
   readAnchor: () => ViewAnchor | null;
   /** The pose on screen right now — what "Save centre" would store. */
   currentPose: ProbePose | null;
@@ -92,7 +102,7 @@ const identityOf = (slot: Slot): AuthoringViewIdentity => ({
 });
 
 export default function AuthoringControls({
-  packId, packVersion, packSchemaVersion, seeds, template, standoffOverrideMm,
+  packId, packVersion, packSchemaVersion, seeds, template, standoffOverrideMm, deepLinkViewId,
   readAnchor, currentPose, transitioning = false, ready = true,
   onPreventAutoRotationChange,
   onActivatePose, onShowFullHeart, onPose, onActiveSlotPose,
@@ -130,12 +140,12 @@ export default function AuthoringControls({
 
   useEffect(() => {
     void refresh();
-    setActiveSlotId('');
+    setActiveSlotId(deepLinkViewId === undefined ? '' : standardSlotId(deepLinkViewId));
     setConfirming(null);
     setReport(null);
     setProblem(null);
     setNotice(null);
-  }, [packId, refresh, seeds]);
+  }, [packId, refresh, seeds, deepLinkViewId]);
 
   useEffect(() => {
     setPreventAutoRotation(false);

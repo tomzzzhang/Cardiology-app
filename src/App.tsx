@@ -69,10 +69,22 @@ function requestedPackId(): string {
  * nobody can open is a view nobody can review, and every view in this pack is
  * draft and needs reviewing. Out of range falls back to the first view rather
  * than rendering nothing.
+ *
+ * **The parameter's PRESENCE is a second fact**, and the authoring build needs
+ * it. Authoring opens on the neutral full-heart presentation, which withholds
+ * the probe, the beam, the echo-synchronised cut and the echo panel entirely —
+ * so until 2026-08-23 the deep link parsed correctly in the one build that can
+ * reach it and then rendered nothing at all. A link that names a view is a
+ * request to be shown that view, so it selects the imaging presentation as well
+ * as the index.
  */
+function requestedView(): string | null {
+  if (typeof window === 'undefined') return null;
+  return new URLSearchParams(window.location.search).get('view');
+}
+
 function requestedViewIndex(pack: LoadedPack['pack']): number {
-  if (typeof window === 'undefined') return 0;
-  const requested = new URLSearchParams(window.location.search).get('view');
+  const requested = requestedView();
   if (requested === null) return 0;
 
   const byId = pack.views.findIndex((view) => view.view_id === requested);
@@ -165,7 +177,9 @@ export default function App() {
    * first-view path until the learner view rail exists; the authoring selector
    * is the only surface that can currently choose `None`.
    */
-  const [imagingViewActive, setImagingViewActive] = useState(!AUTHORING_ENABLED);
+  const [imagingViewActive, setImagingViewActive] = useState(
+    !AUTHORING_ENABLED || requestedView() !== null,
+  );
   /** The exact saved authoring pose on screen after an automatic selection lands. */
   const [workingAuthoringView, setWorkingAuthoringView] = useState<{
     label: string;
@@ -269,7 +283,7 @@ export default function App() {
     setFreePose(null);
     setViewTransition({ active: false, echoOpacity: 1 });
     setWorkingAuthoringView(null);
-    setImagingViewActive(!AUTHORING_ENABLED);
+    setImagingViewActive(!AUTHORING_ENABLED || requestedView() !== null);
     setPackState({ status: 'loading' });
 
     loadPackById(packId, { signal: controller.signal })
@@ -464,6 +478,15 @@ export default function App() {
             frameUrls={frameUrls}
             freePose={freePose}
             imagingActive={!AUTHORING_ENABLED || imagingViewActive}
+            /*
+             * AUTHORING: which view a `?view=` link opened, so the selector can
+             * name it. A deep link that put a view on screen while the selector
+             * still said `None — full heart` would be two controls disagreeing
+             * about the same fact.
+             */
+            deepLinkViewId={AUTHORING_ENABLED && requestedView() !== null
+              ? view?.view_id
+              : undefined}
             hidden={hiddenIds}
             apexFlipped={apexFlipped}
             isolatedLabel={effectiveMode === 'explore' && visibility.isolated !== null
