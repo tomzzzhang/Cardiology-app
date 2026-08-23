@@ -1,6 +1,6 @@
 # Observations — the visual review list
 
-**Last Updated:** 2026-08-23 03:20 EDT
+**Last Updated:** 2026-08-23 09:05 EDT
 
 Not a changelog. This is the list of things worth *looking at*, written for whoever opens the app
 next with the intent of judging it. Each entry says what to look at, why there was uncertainty,
@@ -2860,3 +2860,63 @@ the design calls it the biggest gap and proposes a fourth inspector tab that has
 Losing it was not an option — the authoring build's whole purpose is authoring — so it takes a
 second collapsed strip beside Model settings, labelled `place · store · file — no drawn home yet`.
 It works; it is not designed.
+
+---
+
+## 75. The first look at the built design, and the one bug that was hiding four others
+
+**Where.** The default screen, the Lift tier, and the echo image.
+
+**The bug worth reading about.** Choosing a view on the band tore down and rebuilt the entire
+scene — a five-megabyte glTF reload, the reference chest re-fetched, the surface sample the probe's
+own bounds are measured against emptied. `viewIndex` was a dependency of the scene effect, and had
+been for as long as the effect existed. That was FREE while `?view=` was the only thing that could
+change it: changing it meant a page reload, and the scene was being rebuilt anyway. The view band
+made it change on every chip press.
+
+Reported as "the body parts are not showing in many views", and that is exactly what it looked
+like: the chest is loaded behind the heart, deliberately, so on every view change the heart came
+back and the chest was still in flight. It also explains three things nobody reported — the
+stand-off reading `Infinity` in the View tab, the probe not being drawn at all on a cold open, and
+the first-frame race that made two browser tests flake.
+
+**What to look at.** Open the chamber pack and walk the A and B chips. Nothing should reload:
+`data-chest` stays `loaded` the whole way, and the stand-off is a number on every one of them.
+
+**The Lift pair was bounded by the wrong surface.** The stop was a clearance band around the HEART —
+3 mm to 70 mm — which is the only surface a heart-only mesh has. With a registered chest it reads
+backwards: the chamber pack's apical four-chamber stands 72 mm off the heart, so LIFTING was refused
+outright while pressing in had twenty-five clicks of travel that took the aperture through the chest
+wall and into the body. It is the skin now: two clicks of give inward, forty millimetres of air
+outward, with the heart's own near stop still holding whatever the skin says.
+
+The sign is the interesting part. A point-to-surface distance is unsigned, so it cannot say which
+side of the skin the aperture is on — but the beam points INTO the body by construction, so if
+moving a hair along it takes the aperture further from the skin, the aperture is already inside it.
+Two scans instead of one, on pose change rather than per frame.
+
+**And off the patient the echo is now BLACK.** Not dark: cleared, with nothing sampled. This is the
+standing rule `check-probe-on-skin` gates stored views by, applied to what is drawn — and it is
+worth doing because a dark plausible-looking sector is the one thing this panel must never show. The
+measured distance is on both panels and in the View tab's `contact` row.
+
+**Four things that were display choices and are now different display choices** *(owner, this
+session)*. The app opens on a whole upright chest, framed on the chest, with every layer drawn at
+5/10/10, clinical lighting, the cut on and free, `Level` on and the beam dim off. The beam dim
+starts off because it marks the tissue a beam does not reach and there is no beam on that screen.
+
+Framing the chest is an explicit exception to "`Fit` is never automatic", and the rule it excepts
+is unchanged: that rule protects the framing of a VIEW, and this screen is not one. The moment a
+chip is pressed, the framing is the heart's and its probe's again.
+
+**Two small ones.** The depth dots were placed for a 4:3 stage and the stage stopped being 4:3 when
+both panels' images were made to end on the same line — at 1440 x 900 it is portrait, so an 80
+degree sector runs off the sides and the ruler runs up the crop boundary. They take the measured
+aspect now. And the edge sliders have a detent at the green tick: a pointer cannot reliably hit a
+one-pixel mark on a 6 px track, and that mark is the one position on either axis that IS a view.
+
+**Still open, and unchanged by any of this.** The four ranges in observation 74 are still Cowork's
+invention; the two clicks of press and the forty millimetres of lift are now two more numbers of the
+same kind, named in `freeProbe.ts` as `PRESS_INTO_SKIN_MM` and `LIFT_OFF_SKIN_LIMIT_MM`. The
+off-skin badge is still on the anatomy panel as well as the echo, which is now belt and braces
+rather than the wrong panel.

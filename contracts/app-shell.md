@@ -1,6 +1,6 @@
 # Contract: app shell
 
-**Last Updated:** 2026-08-23 03:05 EDT
+**Last Updated:** 2026-08-23 09:05 EDT
 
 **Owns:** `src/App.tsx`, `src/ui/**`, `src/main.tsx`, `src/styles.css`, `index.html`,
 `vite.config.ts`
@@ -30,14 +30,19 @@ Explore is a **first-class mode, not a tool** *(owner decision, 2026-08-19, deli
 the earlier note that the free cutter is a tool rather than a global mode)*. The app is a free
 heart-model explorer as well as an echo trainer. Echo remains the default top-level mode. Until the
 learner rail exists, the learner subset retains its first-view cold path so it cannot strand a
-learner with no way to choose a view. `None — full heart` remains a real nullable presentation
-state — the model at rest with no probe, echo panel, beam or cut, and it is not a pack view or an
-exported slot — but *(2026-08-23)* the authoring build no longer OPENS on it. That default was set
-when the flag-gated droplist was the only way to reach a view at all, and the neutral state existed
-so the selector had something honest to start on. The view band is on screen at all times now,
-`Full heart` is one visible chip, and the approved design's default screen is Echo with a view open,
-so opening on nothing costs a click and shows an empty half-stage for no gain. A pack with no views
-has nothing to open and still starts neutral.
+learner with no way to choose a view.
+
+**The authoring build OPENS on `None — full heart`, and that state is now a screen rather than an
+absence** *(owner decision, 2026-08-23)*: a whole upright chest with every layer drawn, the cut on
+and free, no probe, beside an echo panel that stays in place and says it has nothing to image. It is
+what the app IS before anybody has chosen anything, and it is the screen that makes the band's
+purpose obvious — the chest is there, the plane is not, and the chips are where you get one. It is
+still not a pack view or an exported slot. `?view=` overrides it, because a link that names a view
+is a request to be shown that view.
+
+The echo panel is no longer UNMOUNTED for it. A stage that went from two columns to one and back on
+every visit to the state the app opens in is a stage that moves under the hand for a reason nobody
+asked for.
 
 - **Desktop / hospital desktop:** viewport and echo panel side by side, view rail persistent. This
   is the active interface target.

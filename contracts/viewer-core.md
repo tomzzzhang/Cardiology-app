@@ -1,6 +1,6 @@
 # Contract: viewer-core
 
-**Last Updated:** 2026-08-23 03:05 EDT
+**Last Updated:** 2026-08-23 09:05 EDT
 
 **Owns:** `src/viewer/**`
 **Status:** implemented for the wave 1c slice. Superseded clauses are marked below; where this
@@ -101,15 +101,34 @@ The heart is the subject and the chest is scenery, and each of these is a rule:
 **There is no master Chest toggle** *(2026-08-23, with the approved UI design)*. Skin, skeleton and
 lungs ARE the chest: if all three are off there is no chest, so a parent switch would be a fourth
 state with no independent meaning — a control you have to explain. `Fit` and the row's own label dim
-with the three children instead. All three still start OFF, for the reason that has not changed: the
-chest is a composite rather than a patient, and turning it on changes what the app IS on first load.
+with the three children instead.
+
+**All three start ON** *(owner decision, 2026-08-23, reversing the 2026-08-22 default)*. What the
+app IS on first load is a whole upright chest with a heart in it, which is the thing a transducer is
+placed against; making that opt-in meant the first screen was a heart floating in nothing. It is
+still a composite rather than a patient, and the inspector's Pack tab and the context's own
+descriptor say so.
+
+**The NEUTRAL presentation frames the chest, and rests facing it.** The rule above — `Fit` is
+explicit and never automatic — protects the framing of a VIEW, and is unchanged: the moment a view
+is on screen the framing is the heart's and its probe's. The neutral presentation is not a view of
+the heart; it is a picture of a chest with a heart in it, and framing that on the heart showed a rib
+cage cropped at the panel edge. The camera rests looking posteriorly and a little toward the
+patient's left, levelled.
+
+**`Level` starts ON** *(owner decision, 2026-08-23)*, because upright is that screen's whole claim.
+The reason it was off — the turntable could not reach every angle — was about an orbit CONSTRAINT
+and does not apply: the lock holds one axis and leaves the rest of the sphere reachable. **The beam
+dim starts OFF**: it marks the tissue a beam does not reach, and the app opens with no beam.
 
 **How solid each layer is drawn is a MODEL SETTING** *(2026-08-23)*, not a viewer control: it is a
 property of the thing rather than a statement about what is on screen. It is per layer now, where
 only the skin had a control before. `chestContext.setGroupOpacity` sets a control's whole group to
 one value, flattening the four-point differences `GROUP_STYLE` tunes between ribs, sternum, spine
 and shoulder — a difference nobody can see at a quarter opaque, against one number a person can hold
-in their head.
+in their head. It STARTS at 5% skin, 10% skeleton, 10% lungs *(owner decision, 2026-08-23)* rather
+than at those tuned values, which were tuned for a chest that was opt-in and mostly looked at one
+layer at a time; all three at once at that level is a fog.
 
 **The one measurement the chest is allowed, and it is not clearance.** *(Added 2026-08-22.)* In the
 AUTHORING build only, when a body context with a chest is bound, the viewer measures the distance

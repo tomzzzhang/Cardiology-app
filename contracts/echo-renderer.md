@@ -1,6 +1,6 @@
 # Contract: echo-renderer
 
-**Last Updated:** 2026-08-23 03:05 EDT
+**Last Updated:** 2026-08-23 09:05 EDT
 
 **Owns:** `src/echo/**`
 **Status:** implemented. Scan, separable PSF and display passes run over the labelled volume with
@@ -33,6 +33,24 @@ is the explanation rather than the target. The panel carries:
   it would be inventing a provenance record;
 - the **Apex switch**, bottom-right of the image. A two-position switch rather than a Flip apex
   button, because a switch says where you are; its label goes amber off the pack's `display.vertex`.
+
+**OFF THE PATIENT, NOTHING IS RENDERED** *(2026-08-23)*. When the pose driving the image is further
+from the skin than the contact tolerance, the canvas is CLEARED rather than rendered and the panel
+says the measured distance. Ultrasound does not cross an air gap: the volume's answer for that plane
+is not an image of anything, and a dark plausible-looking one would be the one forbidden move —
+rendering an arbitrary plane as though it were a picture of something — dressed as a different one.
+The same rule `scripts/check-probe-on-skin.ts` gates a pack's stored views by, applied to what is
+drawn.
+
+**The sector has a DEAD ZONE at its vertex**, drawn black, 3% of the sector's depth. A display
+convention and not a physical claim, though a real transducer has a near field it cannot resolve: at
+the apex a handful of pixels carry the whole angular span and every one of them is the same sample.
+It replaces a guard that existed only to keep the arctangent away from its own singularity, and it
+still does that.
+
+**The depth ruler takes the canvas's MEASURED aspect**, which is the same number the display shader
+takes. It was a constant 4:3, which the stage stopped being when both panels' images were made to
+end on the same line.
 
 **Gain is a rendering choice and the panel must not imply otherwise.** It scales the pack's authored
 `echo_tuning.gain`, which `compress()` already applies before the log compression. There is no
