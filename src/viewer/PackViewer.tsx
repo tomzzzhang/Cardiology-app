@@ -373,8 +373,18 @@ export default function PackViewer({
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const apiRef = useRef<ViewerApi | null>(null);
 
+  /*
+   * The cut is ON for every pack *(owner decision, 2026-08-23)*.
+   *
+   * `interaction.free_cut` says WHICH plane, not WHETHER to cut, and only three
+   * of the ten packs author one — so keying the default on it meant six models
+   * opened closed while the two that matter opened open. `initialCutPlane`
+   * gives a perfectly good plane to a pack that authors none: scene `+Z`
+   * through the pivot. The point of the cut is to see inside, and that is as
+   * true of a pack whose author did not pick a favourite angle.
+   */
   const seeded = pack.interaction?.free_cut;
-  const [cutEnabled, setCutEnabled] = useState(seeded !== undefined);
+  const [cutEnabled, setCutEnabled] = useState(true);
   /**
    * The cutter's signed depth value.
    *
@@ -863,21 +873,28 @@ export default function PackViewer({
      * degrees toward the patient's left and lifted a little — which is also
      * roughly where a hand stands.
      *
-     * Level, always, whatever the lock says: `Level` is on by default and the
-     * whole claim of this screen is that the chest is UPRIGHT.
+     * **It is the rest pose for EVERY pack, not only the two with a chest**
+     * *(owner decision, 2026-08-23)*. Eight of the ten bind no `body-context`,
+     * so for those `modelToBody` is the identity and this is the MODEL's own
+     * `+Y` rather than a measured posterior — a presentation default and not an
+     * anatomical claim. That is exactly the footing `Level` already stands on:
+     * `lockAxis` is scene `+Z` whether or not a registration says it is
+     * superior, and `Level` is on by default. One assumption, made once, rather
+     * than a default screen that only two packs get.
      */
     const NEUTRAL_FORWARD = new THREE.Vector3(-0.36, 1, -0.1).normalize();
 
     /**
-     * Where the camera rests, which depends on what is on screen.
+     * Where the camera rests, which depends on WHAT IS ON SCREEN rather than on
+     * which pack it is.
      *
-     * A view of the heart rests where it always has. The neutral presentation
-     * rests facing the chest, because that is what it is a picture of.
+     * A view rests where it always has: framed on the heart and its probe. The
+     * neutral presentation rests facing the model from the front, chest or no
+     * chest — the chest is what makes that reading obvious, and it is not what
+     * makes it the default.
      */
     const restOrientation = () => (
-      !imagingViewActive && chest !== null && chestShown
-        ? orientationLooking(NEUTRAL_FORWARD, lockAxis)
-        : REST
+      imagingViewActive ? REST : orientationLooking(NEUTRAL_FORWARD, lockAxis)
     );
 
     let orientation = REST.clone();
@@ -1163,6 +1180,8 @@ export default function PackViewer({
         const chestRadius = chest.radiusAbout(pivot);
         if (chestRadius > 0) return (chestRadius / Math.sin((camera.fov * Math.PI) / 360)) * 0.85;
       }
+      // No chest to frame, so the model is what there is — which is what the
+      // lines below already compute.
       const fit = framedReach || reach;
       if (fit === 0) return radius;
       const vertical = (camera.fov * Math.PI) / 180;
@@ -1846,6 +1865,13 @@ export default function PackViewer({
       camera.updateProjectionMatrix();
       // Frame once, when the model and a real viewport size are both known.
       if (!framed && !bounds.isEmpty()) {
+        /*
+         * And POINT it once, at the same moment. The rest pose depends on what
+         * is on screen, and the first frame is the one the neutral presentation
+         * is judged by — a pack with no chest used to get the oblique heart
+         * rest here and only the two with one were ever turned to the front.
+         */
+        orientation = restOrientation().clone();
         radius = framingRadius();
         framed = true;
         applyCamera();

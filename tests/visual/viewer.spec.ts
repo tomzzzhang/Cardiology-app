@@ -14,6 +14,20 @@ import { UNPUBLISHED_PACKS, cataloguedPacks } from '../../src/packs/published.ts
  * `?freeze=1` stops the hello-world animation so frames are reproducible.
  */
 test.beforeEach(async ({ page }) => {
+  /*
+   * Sixty seconds, for every test in this file.
+   *
+   * The default screen draws a whole reference chest — three translucent shells
+   * — as well as the heart and its per-structure stencil cap pass, on every
+   * frame, since 2026-08-23. Under headless software GL with several workers
+   * running, that is enough to cross a 30 s budget on whichever test happens to
+   * be unlucky; five different ones flaked across four runs and every one of
+   * them passed in isolation. Sprinkling `test.slow()` where it lands is
+   * chasing the symptom — the whole file got heavier, so the whole file gets
+   * the room. `test.slow()` stays on the handful that were already slow, and
+   * still triples this.
+   */
+  test.setTimeout(60_000);
   await page.goto('?freeze=1');
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-status', 'ready', {
     timeout: 30_000,

@@ -2909,6 +2909,19 @@ Framing the chest is an explicit exception to "`Fit` is never automatic", and th
 is unchanged: that rule protects the framing of a VIEW, and this screen is not one. The moment a
 chip is pressed, the framing is the heart's and its probe's again.
 
+**And that default is EVERY pack's, not only the two with a chest.** The first pass keyed the
+front-on rest on there being a chest to face and the cut on the pack having authored a plane, which
+gave the two registered packs a considered default screen and left the other eight on the old
+oblique heart rest with the cut closed. Both conditions were about what a pack happens to carry
+rather than about what the screen is for: `interaction.free_cut` says which plane, not whether to
+cut, and the camera has to point somewhere either way.
+
+The honest caveat is worth stating rather than hiding. Eight packs bind no `body-context`, so their
+`modelToBody` is the identity and "the front" is the model's own `+Y` — a presentation default and
+not a measured anterior. That is exactly the assumption `Level` has been making since it went on by
+default: `lockAxis` is scene `+Z` whether or not a registration calls it superior. One assumption,
+made once and written down, beats a default screen that two packs get and eight do not.
+
 **Two small ones.** The depth dots were placed for a 4:3 stage and the stage stopped being 4:3 when
 both panels' images were made to end on the same line — at 1440 x 900 it is portrait, so an 80
 degree sector runs off the sides and the ruler runs up the crop boundary. They take the measured

@@ -126,15 +126,18 @@ export function trackFraction(track: EdgeTrack, value: number): number {
  *
  * A DETENT, as a fraction of the whole track. The saved pose is the one
  * position on either axis that is a VIEW, and a pointer cannot reliably hit a
- * one-pixel mark on a 6 px track — so a drag that lands within about three
- * pixels of the green tick gets the tick, and the panel gets its name back
- * instead of sitting 0.3 degrees off it under a withdrawn claim.
+ * one-pixel mark on a 6 px track — so a drag that lands on the green tick gets
+ * the tick, and the panel gets its name back instead of sitting a fraction of a
+ * degree off it under a withdrawn claim.
  *
- * Two and a half per cent of a 500 px fan track is 12 px, which is generous
- * enough to feel like a magnet and far too small to be reachable by accident
- * from a position anybody chose on purpose.
+ * **Eight tenths of a per cent**, which is four pixels on a 500 px fan track.
+ * It was 2.5% — twelve pixels — and that read as a dead zone rather than as a
+ * magnet: a slow drag across the middle of the track stopped moving. A detent
+ * only has to cover the difference between where a hand aims and where it
+ * lands, and four pixels is that difference; anything wider is the control
+ * refusing a position somebody chose.
  */
-export const TRACK_DETENT_FRACTION = 0.025;
+export const TRACK_DETENT_FRACTION = 0.008;
 
 /** The inverse, for a pointer landing somewhere along the track. */
 export function trackValue(track: EdgeTrack, fraction: number): number {

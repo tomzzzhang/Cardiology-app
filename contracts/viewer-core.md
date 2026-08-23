@@ -109,12 +109,23 @@ placed against; making that opt-in meant the first screen was a heart floating i
 still a composite rather than a patient, and the inspector's Pack tab and the context's own
 descriptor say so.
 
-**The NEUTRAL presentation frames the chest, and rests facing it.** The rule above — `Fit` is
-explicit and never automatic — protects the framing of a VIEW, and is unchanged: the moment a view
-is on screen the framing is the heart's and its probe's. The neutral presentation is not a view of
-the heart; it is a picture of a chest with a heart in it, and framing that on the heart showed a rib
-cage cropped at the panel edge. The camera rests looking posteriorly and a little toward the
-patient's left, levelled.
+**The NEUTRAL presentation rests facing the model from the front, on EVERY pack, and frames a chest
+where there is one.** The rule above — `Fit` is explicit and never automatic — protects the framing
+of a VIEW, and is unchanged: the moment a view is on screen the framing is the heart's and its
+probe's. The neutral presentation is not a view of the heart, and framing it on the heart showed a
+rib cage cropped at the panel edge.
+
+The camera rests looking posteriorly and a little toward the patient's left, levelled. Eight of the
+ten packs bind no `body-context`, so for those `modelToBody` is the identity and that direction is
+the MODEL's own `+Y` rather than a measured posterior — a presentation default, not an anatomical
+claim. It is the same footing `Level` already stands on, since `lockAxis` is scene `+Z` whether or
+not a registration says it is superior. One assumption, made once, rather than a default screen that
+only two packs get *(owner decision, 2026-08-23)*.
+
+**The cut is ON for every pack.** `interaction.free_cut` says WHICH plane, not WHETHER to cut, and
+only three packs author one — so keying the default on it opened six models closed. A pack that
+authors none gets scene `+Z` through the pivot, which is a perfectly good plane, and the point of
+the cut is to see inside.
 
 **`Level` starts ON** *(owner decision, 2026-08-23)*, because upright is that screen's whole claim.
 The reason it was off — the turntable could not reach every angle — was about an orbit CONSTRAINT

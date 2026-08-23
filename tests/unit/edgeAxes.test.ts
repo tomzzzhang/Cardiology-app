@@ -123,14 +123,26 @@ describe('trackFraction and trackValue are inverses, and both clamp', () => {
   /*
    * The saved pose is the one position on either axis that is a VIEW, and a
    * pointer cannot reliably hit a one-pixel mark on a 6 px track. A drag that
-   * lands near the green tick takes the tick exactly, so the panel gets its
-   * name back rather than sitting a fraction of a degree off it under a
-   * withdrawn claim.
+   * lands on the green tick takes the tick exactly, so the panel gets its name
+   * back rather than sitting a fraction of a degree off it under a withdrawn
+   * claim.
+   *
+   * It has to be SMALL. A detent only covers the difference between where a
+   * hand aims and where it lands; anything wider is the control refusing a
+   * position somebody chose, and at 2.5% it read as a dead zone in the middle
+   * of the track rather than as a magnet at one point on it.
    */
+  it('is narrow enough not to read as a dead zone', () => {
+    // Four pixels on a 500 px track. Two per cent of the travel is already
+    // enough to feel the slider stop moving under a slow drag.
+    expect(TRACK_DETENT_FRACTION).toBeLessThanOrEqual(0.01);
+    expect(TRACK_DETENT_FRACTION).toBeGreaterThan(0);
+  });
+
   it('sticks to the saved pose from either side, on every track', () => {
     for (const track of [fanTrack(B1), fanTrack(C2), fanTrack(undefined), aimTrack()]) {
       const saved = trackFraction(track, track.saved);
-      for (const offset of [-TRACK_DETENT_FRACTION, -0.005, 0, 0.005, TRACK_DETENT_FRACTION]) {
+      for (const offset of [-TRACK_DETENT_FRACTION, -0.002, 0, 0.002, TRACK_DETENT_FRACTION]) {
         const fraction = Math.min(1, Math.max(0, saved + offset));
         if (Math.abs(fraction - saved) > TRACK_DETENT_FRACTION) continue;
         expect(trackValue(track, fraction), `${track.unit} at ${offset}`).toBe(track.saved);
