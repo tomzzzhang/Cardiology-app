@@ -238,6 +238,11 @@ export default function EchoPanel({
       : offTrack
         ? 'Simulated echocardiogram, free probe, not a saved view'
         : `Simulated echocardiogram, ${view.name}`;
+  const echoTitle = showTransition
+    ? 'Transition — not a saved view'
+    : shownWorkingView
+      ? `${shownWorkingView.label} — authoring working view`
+      : offTrack ? 'Free probe — not a saved view' : view.name;
   const hasDepthScale = status.kind === 'ready' && displayedFrame && depthMarkers.length > 0;
   const echoAriaLabel = hasDepthScale
     ? `${echoImageLabel}. Depth scale: one dot per centimetre; full depth ${(displayedFrame.depthMm / 10).toFixed(1)} centimetres.`
@@ -260,13 +265,14 @@ export default function EchoPanel({
           * it is no longer this view, and saying so is what makes unlocking the
           * probe defensible at all.
           */}
-        <h2 data-testid="echo-view-name">
-          {showTransition
-            ? 'Transition — not a saved view'
-            : shownWorkingView
-              ? `${shownWorkingView.label} — authoring working view`
-              : offTrack ? 'Free probe — not a saved view' : view.name}
-        </h2>
+        {/*
+          * The full name in `title`, the same way the anatomy caption carries
+          * it. The pair truncates by design — a header that wrapped would make
+          * one panel taller than the other and move its canvas — and the
+          * anatomy side has said the whole name on hover since it was written
+          * while this side never did. It cut "Ingest reference pose — not a
+          * clinical ..." exactly before the word that matters. */}
+        <h2 data-testid="echo-view-name" title={echoTitle}>{echoTitle}</h2>
         {/*
           * The red "Simulated — not a recording of a patient" banner is gone
           * from here (owner, 2026-08-19: the flags are being reworked as a set

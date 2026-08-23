@@ -32,7 +32,12 @@ import {
   isPublishedPack,
   type CatalogueEntry,
 } from './packs/published.ts';
-import { SCHEMA_VERSION, isExploreOnly, type Pack } from './schema/packV0.ts';
+import {
+  SCHEMA_VERSION,
+  describeViewCounts,
+  isExploreOnly,
+  type Pack,
+} from './schema/packV0.ts';
 import {
   SHOW_ALL,
   buildTree,
@@ -587,10 +592,11 @@ export default function App() {
             </div>
             <div>
               <dt>Views</dt>
-              <dd>
-                {packState.loaded.pack.views.length} (
-                {packState.loaded.pack.views.filter((view) => view.sweep).length} with sweeps)
-              </dd>
+              {/* Counted by FAMILY, not totalled. The total and the picker's
+                  own sentence used to sit on one screen saying "13" and
+                  "twelve", because one counted the ingest reference pose and
+                  the other did not. */}
+              <dd>{describeViewCounts(packState.loaded.pack)}</dd>
             </div>
             <div>
               <dt>Licence</dt>

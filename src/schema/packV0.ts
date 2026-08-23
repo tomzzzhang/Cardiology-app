@@ -1305,3 +1305,40 @@ export function isExploreOnly(pack: Pack): boolean {
 export function hasKeyframes(pack: Pack): boolean {
   return pack.meshes.keyframes !== undefined;
 }
+
+/**
+ * A canon family is a single letter. Everything else names itself.
+ *
+ * `docs/view_canon.md` numbers its families `A` to `F`, and the two families a
+ * pack can carry that are not clinical views — `INGEST`, the reference pose an
+ * ingest writes, and `STUB`, the engine fixture's synthetic pair — spell
+ * themselves out. The schema deliberately does not enumerate the vocabulary, so
+ * the shape of the string is the only thing here that can tell them apart, and
+ * it is a better rule than a list this module would have to be kept in step
+ * with.
+ */
+function isCanonFamily(family: string): boolean {
+  return /^[A-Z]$/.test(family);
+}
+
+/**
+ * What a pack's `views[]` actually holds, counted rather than described.
+ *
+ * `normal-rodero` carries thirteen views and twelve of them are canon; the
+ * thirteenth is the pose its ingest wrote. Two places on one screen said "13"
+ * and "twelve", and both were arguably right about a different question, which
+ * is exactly the failure a derived count removes: there is now one sentence and
+ * one place it comes from.
+ */
+export function describeViewCounts(pack: Pack): string {
+  const canon = pack.views.filter((view) => isCanonFamily(view.family)).length;
+  const others = new Map<string, number>();
+  for (const view of pack.views) {
+    if (isCanonFamily(view.family)) continue;
+    others.set(view.family, (others.get(view.family) ?? 0) + 1);
+  }
+
+  const parts = canon > 0 ? [`${canon} canon`] : [];
+  for (const [family, count] of others) parts.push(`${count} ${family.toLowerCase()}`);
+  return parts.length === 0 ? 'none' : parts.join(' + ');
+}

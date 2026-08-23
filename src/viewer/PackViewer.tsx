@@ -3239,7 +3239,7 @@ export default function PackViewer({
                     activateAuthoringPose(slotPose, slotView);
                   }}
                 >
-                  <span className="probe-pad__dot" aria-hidden="true" />
+                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
                 </button>
               ) : probeFree ? (
                 <button
@@ -3250,7 +3250,7 @@ export default function PackViewer({
                   data-testid="probe-recentre"
                   onClick={recentreProbe}
                 >
-                  <span className="probe-pad__dot" aria-hidden="true" />
+                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
                 </button>
               ) : (
                 /*
@@ -3281,7 +3281,7 @@ export default function PackViewer({
                   data-testid="probe-home"
                   onClick={() => onScrubChange?.(sweepHomeT(view?.sweep))}
                 >
-                  <span className="probe-pad__dot" aria-hidden="true" />
+                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
                 </button>
               )}
 
@@ -3305,17 +3305,23 @@ export default function PackViewer({
               )}
 
               {/*
-                * Stand-off. A chevron against a BAR — the bar is the tissue —
-                * rather than an arrow, because an arrow encodes a screen
-                * direction and a screen direction is only right for one camera:
-                * the heart sits above the probe in an apical view and elsewhere
-                * in others, so an arrow pointing at the tissue in one view
-                * points away from it in the next. Chevron and bar together are
-                * about the gap, which is what actually changes.
+                * Stand-off: press the probe in, or lift it away.
                 *
-                * The bar is a CSS border rather than a character, so it is crisp
-                * at this size and does not depend on a font having a glyph for
-                * whatever combining mark would otherwise be needed.
+                * These carried ONE character, `⌃`, mirrored by a CSS
+                * `scaleY(-1)`, on the argument that two arrowhead glyphs have
+                * different metrics and would not look like a pair. The pair
+                * looked exact and read as identical: at 0.72 rem a chevron over
+                * a rule and a chevron under one are the same small mark twice,
+                * and the button that presses a transducer into a patient is not
+                * a place to be subtle. Reported as "press and lift render the
+                * same glyph".
+                *
+                * They are now the arrows the approved design uses for its Lift
+                * tier — down for press in, up for lift away — with the rule kept
+                * as the tissue the gap is measured against. The screen-direction
+                * objection stands and is answered by the rule rather than by the
+                * arrow: the mark is about the gap closing or opening, and the
+                * `title` names the motion in words either way.
                 */}
               {probeFree && ([[1, 'closer', 'Press the probe closer to the tissue'],
                 [-1, 'further', 'Lift the probe away from the tissue'],
@@ -3335,15 +3341,8 @@ export default function PackViewer({
                   onPointerUp={stopHold}
                   onPointerCancel={stopHold}
                 >
-                  {/*
-                    * The SAME glyph and the same bar in both buttons, with one
-                    * of them flipped, so the pair are exact mirror images. Two
-                    * different arrowhead characters are not: they sit at
-                    * different heights on the baseline and have different
-                    * metrics, so the two buttons came out visibly mismatched.
-                    */}
                   <span className={`probe-pad__gap probe-pad__gap--${key}`} aria-hidden="true">
-                    {'\u2303'}
+                    {key === 'closer' ? '\u2193' : '\u2191'}
                   </span>
                 </button>
               ))}

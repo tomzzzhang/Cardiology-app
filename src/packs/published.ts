@@ -213,7 +213,15 @@ export const PACK_CATALOGUE: readonly CatalogueEntry[] = [
     // Six since the corrected poses were adopted and B4 and F1 were created
     // (pack 0.1.2, 2026-08-21). Counted rather than remembered would be better;
     // until then this string is content and has to be kept true.
-    summary: 'The selected substrate. 24 labelled structures, twelve draft canon views.',
+    /*
+     * No counts here. A hand-written number in a catalogue entry cannot follow
+     * the pack it describes, and this one did not: it said "twelve draft canon
+     * views" beside a panel that said "13", on the same screen, because the
+     * pack has twelve canon views and an ingest reference pose. The counts are
+     * derived where they are shown — `structureCount` and `describeViewCounts`.
+     */
+    summary: 'The selected substrate. Four chambers, four valve rings, both great vessel walls '
+      + 'and every named atrial inlet.',
   },
   {
     id: 'stub',

@@ -712,11 +712,20 @@ body {
   cursor: default;
 }
 
+/* The centre of the cross: RECALL in authoring, recentre or home for a learner,
+   and all three mean "put the probe back where this view has it".
+
+   It was a bare dot, which is what a dead cell looks like — the middle of the
+   pad existed only to make four arms read as one control before it did anything,
+   and it kept the dot after it did. A position-marker glyph says the button
+   goes somewhere rather than merely being there. */
 .probe-pad__dot {
-  width: 0.42rem;
-  height: 0.42rem;
-  border-radius: 50%;
-  background: #7f92a8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  line-height: 1;
+  color: #7f92a8;
 }
 
 .probe-pad__core--reset:hover {
@@ -724,7 +733,7 @@ body {
 }
 
 .probe-pad__core--reset:hover .probe-pad__dot {
-  background: #eaf2fb;
+  color: #eaf2fb;
 }
 
 .probe-pad__core--reset:active {
@@ -732,7 +741,7 @@ body {
 }
 
 .probe-pad__core--reset:active .probe-pad__dot {
-  background: #0b0f14;
+  color: #0b0f14;
 }
 
 .probe-pad__button {
@@ -808,14 +817,15 @@ body {
   border-color: #cfe0f2;
 }
 
-/* The stand-off glyph: a chevron and a bar, where the bar is the tissue. The
-   chevron sits ON the bar for "closer" and UNDER it for "further", so the pair
-   is about the gap between them rather than about a direction on screen.
+/* The stand-off glyph: an arrow and a rule, where the rule is the tissue. The
+   arrow points INTO the rule for "closer" and away from it for "further", so
+   the mark is about the gap closing or opening.
 
-   ONE glyph, drawn once and flipped for the other button, so the two are exact
-   mirror images. Two different arrowhead characters are not mirrors of each
-   other: they sit at different heights on the baseline and carry different
-   side bearings, which is visible at this size. */
+   It used to be one chevron mirrored by `scaleY(-1)`, on the argument that two
+   arrowhead characters have different metrics and would not read as a pair.
+   They read as a pair and they also read as the SAME MARK: at this size a
+   chevron above a rule and a chevron below one are indistinguishable at a
+   glance, which is what "press and lift render the same glyph" meant. */
 .probe-pad__gap {
   display: block;
   font-size: 0.72rem;
@@ -824,8 +834,12 @@ body {
   border-bottom: 1px solid currentcolor;
 }
 
+/* Lift: the rule is above the arrow, because the probe is leaving it. */
 .probe-pad__gap--further {
-  transform: scaleY(-1);
+  padding-top: 0.12rem;
+  padding-bottom: 0;
+  border-top: 1px solid currentcolor;
+  border-bottom: 0;
 }
 
 /* A stand-off button at its stop. Dimmed rather than removed, so the control
