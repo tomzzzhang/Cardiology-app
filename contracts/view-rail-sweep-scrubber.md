@@ -1,20 +1,18 @@
 # Contract: view rail + sweep scrubber
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
-**Owns:** `src/views/**`
-**Status:** NOT BEING BUILT AS SPECIFIED. The rail and canonical scrubber were **superseded by
-owner decision on 2026-08-21**, after this contract had been queued as the next platform unit. The
-existing model dropdown and the existing synchronised sweep slider stay; the probe's tilt arrow
-stands in for the scrubber; views are reachable by `?view=` in the learner build and by the
-authoring selector.
+**Owns:** `src/views/**` — nothing, in the event. What was built lives in `src/ui/viewBand.ts`,
+`src/ui/ViewBand.tsx`, `src/authoring/canonBand.ts` and `src/echo/edgeAxes.ts`.
+**Status:** NOT BUILT AS SPECIFIED, and the problem it was written for is now CLOSED by something
+else. The rail and canonical scrubber were superseded by owner decision on 2026-08-21. On
+2026-08-23 the approved UI design answered the question they left open with a **view band** — family
+tabs and view chips, 40 px, above the stage — and replaced the sweep slider with a **fan edge
+slider** on the echo image's own margin.
 
-**The problem it was written for is still open.** A learner has no way to pick a view without
-typing a URL, and this document remains the fullest statement of what a solution has to respect —
-in particular that nothing learner-facing may write `views[]`, and that the scrubber is the only
-learner-facing driver of the saved echo wedge. Read it as requirements for whatever replaces it,
-not as a queued implementation. Two further clauses were superseded by the 2026-08-19 interaction
-pass and are marked below.
+The requirements below are what the replacement was held to, and they hold. Read it that way rather
+than as a queued implementation. The clauses superseded by the 2026-08-19 interaction pass and by
+the 2026-08-23 design are marked in place.
 **Spec:** `docs/build_plan.md` v1.2 — "Architecture" (4); `docs/view_canon.md` (DRAFT).
 
 ## Responsibility
@@ -44,17 +42,22 @@ order by pack order.
    `views[i].sweep` — `{mode, axis, range, interpolation}` over `t ∈ [0, 1]`, `slerp` or `lerp` as the
    pack declares. `mode: 'translate'` uses `mm`; `tilt` and `rotate` use `deg`. The axis passes
    through `probe.origin` unless `sweep.axis.origin` says otherwise.
-3. **The sweep has a probe-side affordance, and it is an input rather than a second owner.**
-   *(Supersedes "there is no 'nudge the wedge' affordance", 2026-08-19.)* A **probe control pad**
-   steps the sweep by calling the same `scrub(t)` the slider calls — one clock, hard-clamped to
-   [0, 1] — so every pose it reaches is one the slider already reached, and one press is a known
-   amount (2 degrees, or 2 mm) rather than a gesture whose gain depends on the camera. Locked it
-   offers only that one pair of buttons; a view with no sweep gets no pad.
+3. **The sweep and its probe-side affordance are ONE control.** *(Supersedes "there is no 'nudge
+   the wedge' affordance", 2026-08-19, and the probe control pad that replaced it, 2026-08-23.)*
+   The **fan edge slider** on the echo image is the sweep: inside the sweep's authored band — drawn
+   in blue, with the saved pose as a green tick — it writes the same `t` the slider used to, hard
+   clamped to [0, 1], so every pose it reaches there is one the pack authored. There is no second
+   owner and no second clock.
 
-   Learner mode still cannot reposition a saved wedge **except** through the explicit **Free
-   probe** unlock, which is an owner decision of the same date and is paid for by the echo panel
-   withdrawing the view's name. Arbitrary probe-pose AUTHORING still belongs to authoring mode:
-   nothing a learner can do writes to `views[]`.
+   The slider's unit is the SWEEP's unit, whatever the sweep's mode. That is not a detail: the
+   design draws a fan, `normal-rodero`'s parasternal short axis is a TRANSLATION, and a slider that
+   only ever fanned would have left that sweep with no control at all once the sweep slider was
+   gone.
+
+   Learner mode still cannot reposition a saved wedge **except** by moving the probe past what the
+   view authored, which is an owner decision of 2026-08-19 as amended on 2026-08-23 and is paid for
+   by the echo panel withdrawing the view's name. Arbitrary probe-pose AUTHORING still belongs to
+   authoring mode: nothing a learner can do writes to `views[]`.
 4. **The free anatomical cutter is not this module's business.** Selecting a view does not move the
    free cutter, and the cutter never writes back. *(Supersedes the copy-only align bridge,
    2026-08-19.)* The cutter now has an **Echo plane** mode of its own in which it follows the

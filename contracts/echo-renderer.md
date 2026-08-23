@@ -1,6 +1,6 @@
 # Contract: echo-renderer
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
 **Owns:** `src/echo/**`
 **Status:** implemented. Scan, separable PSF and display passes run over the labelled volume with
@@ -14,6 +14,30 @@ Render the simulated echo image for the **selected saved view or sweep position*
 `echo_volume` and the view's probe pose. Review status does not change the rendering path.
 When the authoring presentation has no selected imaging view, this component is not mounted: a
 full-heart model-only state must not silently render `views[0]` under a hidden selection.
+
+**And every axis that changes that image** *(owner decision, 2026-08-23, with the approved UI
+design)*. The probe belongs to this panel, because every probe axis changes the echo and the 3D view
+is the explanation rather than the target. The panel carries:
+
+- two **edge sliders** on the image's own black margin — aim on the bottom edge, fan on the right —
+  where the fan slider is the view's own SWEEP, in the sweep's own unit and whatever its mode, with
+  the authored range drawn as a blue band and the saved pose as a green tick. Travel continues past
+  the band, because a real hand is not stopped there, and the claim below is what withdraws when it
+  does;
+- four **tiers**, Roll, Lift, Range and Gain, each a name, a pair of buttons and a live number;
+- **Recenter** at the right end of the tier row, never disabled;
+- the **probe-head row** — the ladder `pipeline/acoustic_windows.py` already tries. Choosing a head
+  sets the sector WIDTH, which is a field of the pose. The footprint is not applied: whether a head
+  fits an interspace is measured against rib geometry by the pipeline and the runtime does not ask
+  it. A pose whose sector matches no rung names no head rather than the nearest one, because naming
+  it would be inventing a provenance record;
+- the **Apex switch**, bottom-right of the image. A two-position switch rather than a Flip apex
+  button, because a switch says where you are; its label goes amber off the pack's `display.vertex`.
+
+**Gain is a rendering choice and the panel must not imply otherwise.** It scales the pack's authored
+`echo_tuning.gain`, which `compress()` already applies before the log compression. There is no
+receiver here; what gain should mean on synthetic data is open and the control says so where it is
+used.
 
 ## Approach (fixed)
 
@@ -66,10 +90,11 @@ echo_volume           asset, format, resolution, mesh_to_volume, labels[], scatt
   re-render an echo image. There is no code path from `{N, s}` into this module. This holds
   unchanged through the cutter's Echo plane mode, which reads the imaging frame and writes the
   cutter — the arrow of causation is probe → cutter.
-- **A hand-turned probe renders, and is labelled.** *(Owner decision, 2026-08-19.)* When the learner
-  unlocks the probe, this module renders the pose it is given, exactly as it renders any other. What
-  changes is what the PANEL claims: the view's name and its draft flag are withdrawn the moment the
-  pose has actually left the saved track, and the provenance line says the plane is unvetted.
+- **A hand-turned probe renders, and is labelled.** *(Owner decision, 2026-08-19; amended
+  2026-08-23, when the `Free probe` TOGGLE was deleted — movement withdraws the claim, not a
+  toggle's state.)* When the learner moves the probe, this module renders the pose it is given,
+  exactly as it renders any other. What changes is what the PANEL claims: the view's name and the
+  claim beside it are withdrawn the moment the pose has actually left the saved track.
   Rendering an arbitrary plane under a saved view's name is the one thing forbidden — it is the
   failure the pack's refusal to author A3 and A4 exists to avoid.
 - **An authoring view transition renders its live pose, and says what it is.** The camera, 3D wedge,

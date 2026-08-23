@@ -1,6 +1,6 @@
 # Observations — the visual review list
 
-**Last Updated:** 2026-08-22 19:15 EDT
+**Last Updated:** 2026-08-23 03:20 EDT
 
 Not a changelog. This is the list of things worth *looking at*, written for whoever opens the app
 next with the intent of judging it. Each entry says what to look at, why there was uncertainty,
@@ -2787,3 +2787,76 @@ digests against the checkout, and `check:provenance` keys the pack's public-Git 
 its asset set. A label is not worth invalidating a pack revision's evidence for. So the asset did
 not move and the viewer learned to translate, once, at the traversal where the scene is built —
 which is what `mesh_node` was always for.
+
+---
+
+## 74. The approved design, built — and the four things in it that are still open
+
+**Where.** Everywhere. The shell, the view band, both panel shelves, the Model settings strip and
+the inspector are the approved 2026-08-23 design; the probe control pad is gone.
+
+**What to look at, in this order.**
+
+1. **The two images end on the same line, and stay there.** Tick Skin, tick Lungs, hover a
+   structure until the caption fills with a long derived name, switch to Explore and back. Nothing
+   below either image moves a pixel. That is the whole point of the skeleton — 32 px caption, 120 px
+   shelf, 28 px controls, 10 px inset — and it is measured rather than eyeballed:
+   `tests/visual/viewer.spec.ts` asserts one control height, one row inset across all five rows of
+   the pair, and both shelves at 120.
+2. **The fan slider on the right edge of the echo.** The blue band is the range the pack authored
+   and the green tick is the pose it saved, which is NOT the middle of the band — on B1 it is 45%
+   along, on C2 it is the very start. Drag inside the band and the view keeps its name; drag past it
+   and the name goes; press Recenter and it comes back exactly.
+3. **The seven dashed chips.** Families D and E are entirely dashed, and so are A1, A2 and F2.
+   Hover any of them: the reason is the measurement `docs/view_canon.md` recorded on 2026-08-22 —
+   no descending aorta, no arch, no branch pulmonary artery to size. Those findings existed only in
+   a document, so the app offered seven slots that looked like work waiting to be done.
+4. **Model settings, expanded.** Cut face `blood` against `tissue` is the comparison UI-8 called
+   the highest-leverage single visual decision in the app, and it is now a two-second A/B rather
+   than a code change. Structure colour `off` is UI-13's question — does a learner read the shapes
+   better without the app telling them which chamber is which.
+
+**Why it was uncertain, and what is still a guess.**
+
+- **The aim, fan and lift RANGES are Cowork's invention, not measurements.** ±30°, ±40° and the
+  0-40 mm the design names. They are one named constant each — `AIM_LIMIT_DEG`, `FAN_LIMIT_DEG`,
+  `STANDOFF_STEP_MM` and the band's 40% overtravel — so answering the question is an edit in one
+  place. Section 9 of the design lists them as open and they still are.
+- **Gain does not mean what it means on a machine.** On a machine it is receive amplification. Here
+  it scales `echo_tuning.gain`, which `compress()` applies before the log compression — a rendering
+  choice about how tissue values map to greyscale, and the app must not imply otherwise. The tier's
+  hover says so. What it SHOULD mean on synthetic data is open.
+- **The off-skin badge is still on the anatomy panel**, which is now the panel you are not looking
+  at while you cause it, because every probe control moved to the echo. Section 9 lists this as
+  open; it was left where it is rather than moved on a guess.
+- **Whether `Reset view` should be two controls** — a cut reset and a camera reset — is open. It is
+  renamed, not split.
+
+**Two things the design asks for that the app cannot yet say.** The inspector's View tab surfaces
+six of the eight per-pose measurements. `window` (the verdict: is this acoustic window open, and
+what blocked the apertures that were not) and the MEASURED marker clock are not among them:
+`pipeline/acoustic_windows.py` writes both into `evidence/acoustic-windows/`, which is repository
+evidence and is not served, and no pack view carries a `window` block they could have been copied
+into. Those two rows render greyed with that as the reason rather than vanishing. The fix is a pack
+schema decision, not a UI one: either the pipeline writes the survey into each view's record, or the
+survey ships as a served sidecar.
+
+**What was deleted, and what it cost.**
+
+- **The probe control pad.** 101 × 88 px of eleven 18-24 px buttons over the anatomy — controls on
+  one panel, their entire effect on the other. What is lost with it is the d-pad's spatial grouping:
+  fan and aim were adjacent arms of one cross and are now two sliders on two edges. The gain is that
+  each is on the axis of the picture it moves.
+- **The `Free probe` toggle.** Movement withdraws the view's name; a toggle no longer does. There is
+  no longer a state in which the probe is "unlocked but unmoved", which is a state that only ever
+  existed to be explained.
+- **The master Chest toggle.** Skin, skeleton and lungs are the chest. `Fit` and the row label dim
+  with the three of them.
+- **The `authoring-slot` droplist.** Twenty-one items, one visible at a time, in a panel that is a
+  work list. The band shows all of a family at once and marks what is done.
+
+**What has no home yet, and is therefore in a placeholder one.** The authoring panel. Section 7 of
+the design calls it the biggest gap and proposes a fourth inspector tab that has not been drawn.
+Losing it was not an option — the authoring build's whole purpose is authoring — so it takes a
+second collapsed strip beside Model settings, labelled `place · store · file — no drawn home yet`.
+It works; it is not designed.

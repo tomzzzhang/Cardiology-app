@@ -1,13 +1,15 @@
 # Contract: app shell
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
-**Owns:** `src/App.tsx`, `src/main.tsx`, `src/styles.css`, `index.html`, `vite.config.ts`
-**Status:** partial. Echo and Explore modes, the model picker, deep-link params, the responsive
-two-panel stage and the undismissible non-diagnostic notice are built. The provenance strip and the
-full `?a=`/`?v=`/`?s=` scheme are wave 2. The **view rail was superseded** (owner decision,
-2026-08-21) and is not being built as specified; how a learner picks a view is an open question and
-`?view=` is the only route today. See `contracts/view-rail-sweep-scrubber.md`.
+**Owns:** `src/App.tsx`, `src/ui/**`, `src/main.tsx`, `src/styles.css`, `index.html`,
+`vite.config.ts`
+**Status:** the approved 2026-08-23 layout is built — top bar, view band, stage, Model settings
+strip and inspector — along with Echo and Explore, the model picker, the deep-link params and the
+undismissible non-diagnostic notice. The provenance strip and the full `?a=`/`?v=`/`?s=` scheme are
+still wave 2. The **view rail was superseded** (owner decision, 2026-08-21) and the **view band**
+answers the question it left open: how a learner picks a view. `?view=` is the band's starting
+position rather than the only route. See `contracts/view-rail-sweep-scrubber.md`.
 **Spec:** `docs/build_plan.md` v1.2 — "Architecture" (7), "Repo and hosting"; `docs/mvp_scope.md` "Design direction (core screen)".
 
 ## Responsibility
@@ -17,17 +19,25 @@ synced-camera toggle **only if nearly free** — no split-screen investment.
 
 ## One screen is the product, in one of two modes
 
-**Echo** (the default) is 3D viewport + echo panel + view rail. **Explore** is the 3D viewport
-alone: no echo panel, no probe, no probe control pad, no beam-dim control, no "Match echo", and the cutter
-is forced free because there is no probe to sync to.
+**Echo** (the default) is 3D viewport + echo panel + view band. **Explore** is the 3D viewport
+alone: no echo panel, no probe, no probe controls, and the cutter is forced free because there is no
+probe to sync to. Beam, Level and "Match echo" have no meaning without a probe and DIM there rather
+than leaving *(2026-08-23)* — a group that can be switched off keeps its space, because a control
+that disappears is one the learner has to re-find, and a conditional control must never share a wrap
+line with an unconditional one.
 
 Explore is a **first-class mode, not a tool** *(owner decision, 2026-08-19, deliberately reversing
 the earlier note that the free cutter is a tool rather than a global mode)*. The app is a free
 heart-model explorer as well as an echo trainer. Echo remains the default top-level mode. Until the
 learner rail exists, the learner subset retains its first-view cold path so it cannot strand a
-learner with no way to choose a view. The authoring review surface instead opens at
-`None — full heart`: a real nullable presentation state with the model at rest and no probe, echo
-panel, beam, or cut. It is not a pack view or exported slot.
+learner with no way to choose a view. `None — full heart` remains a real nullable presentation
+state — the model at rest with no probe, echo panel, beam or cut, and it is not a pack view or an
+exported slot — but *(2026-08-23)* the authoring build no longer OPENS on it. That default was set
+when the flag-gated droplist was the only way to reach a view at all, and the neutral state existed
+so the selector had something honest to start on. The view band is on screen at all times now,
+`Full heart` is one visible chip, and the approved design's default screen is Echo with a view open,
+so opening on nothing costs a click and shows an empty half-stage for no gain. A pack with no views
+has nothing to open and still starts neutral.
 
 - **Desktop / hospital desktop:** viewport and echo panel side by side, view rail persistent. This
   is the active interface target.
@@ -86,10 +96,16 @@ pack cannot produce.
 3. **What the shell surfaces about the probe is a claim, and it is withdrawn when it stops being
    true.** *(Supersedes "'Align free cut to echo view' is surfaced here, as a copy-only action".)*
    The one-shot bridge is gone; the cutter has an Echo plane mode instead. Where the shell does
-   surface something new — the **Free probe** unlock — the echo panel withdraws the view's name and
-   its draft flag the moment the probe has actually moved. Nothing here edits or de-vets a saved
-   pose; see `contracts/README.md`.
+   surface something new — the probe's own axes, which live on the echo panel since 2026-08-23 —
+   the echo panel withdraws the view's name and its claim the moment the probe has actually moved.
+   The `Free probe` TOGGLE is deleted *(owner decision, 2026-08-23)*: movement withdraws the claim,
+   not a toggle's state, which is what settled item 16 already said. Nothing here edits or de-vets a
+   saved pose; see `contracts/README.md`.
 4. **Simulated labelling and the non-diagnostic notice are always present**, not behind a toggle.
+   The notice is in the TOP BAR since 2026-08-23 — the approved design has no footer, and the bar
+   has the empty run the design draws between the mode tabs and the authoring badge — so it costs no
+   height and is on screen in both modes. The word `simulated` is also a chip in the echo caption,
+   and the full sentence with the attribution is in the inspector's Pack tab.
 5. **No user-uploaded or arbitrary patient images, ever.** Curated content only — this is the
    regulatory line in `docs/mvp_scope.md` and the shell is where an upload affordance would most
    plausibly creep in.
@@ -98,29 +114,43 @@ pack cannot produce.
    distinction decides which modes are available. Retained research assets may stay off-list.
    Hiding one changes presentation only: it does not delete assets, change publication or licence
    state, or exempt the pack from validation and provenance gates.
-7. **An offered pack that will not ship says so where it is chosen.** Every offered entry carries
-   its licence state, and in development an unpublished pack is marked unpublished. The deployed
-   build offers only published, non-fixture packs — offering a pruned pack would be offering a 404.
-   Picker visibility and publication are independent explicit decisions.
+7. **An offered pack that will not ship says so where it is chosen.** The licence state of the
+   pack on screen is stated always, and since 2026-08-23 the CONFIRMED case says it in the
+   inspector's Pack tab rather than beside the picker — the approved top bar has room for the pack
+   and its version and not for a second sentence about every pack whose rights are fine. The
+   ACTIONABLE half stays beside the control that chose it: a pack whose rights are not confirmed, or
+   that will not ship, is chipped in the top bar. The deployed build offers only published,
+   non-fixture packs — offering a pruned pack would be offering a 404. Picker visibility and
+   publication are independent explicit decisions.
 8. **A mode the pack cannot support is refused, visibly, with the reason.** An EXPLORE-ONLY pack
    disables Echo and states why beside the control, and `?mode=echo` on such a pack lands in
    Explore. A pressable, inert control is worse than one that is visibly unavailable.
 
 ## What is actually in the repo now
 
-Echo and Explore modes with a visible toggle; the curated model picker, grouped by pack kind, with
-licence state and publication state on each offered entry; `?mode=`, `?view=`, `?pack=`, `?freeze=1`
-and `?polar=` read on load, with `?mode=` and `?pack=` written back; the anatomy viewer beside the
-echo panel on a wide viewport, plus an unsupported retained narrow stack; the pack-status panel;
-and the non-diagnostic notice in the footer, present in both modes and not behind a toggle.
+The approved 2026-08-23 layout, in five parts. A thin **top bar** — app name, model picker with the
+pack's content version, Echo/Explore, the non-diagnostic notice, and the authoring badge — replacing
+the header, the tagline, the standalone picker and the standalone mode switch. A 40 px **view band**
+of family tabs and view chips, replacing the 21-item `authoring-slot` droplist and giving a learner
+the first in-app way to choose a view. The **stage**, two equal columns in Echo and one in Explore.
+A collapsed **Model settings** strip below the stage. And a 300 px **inspector** on the right,
+three tabs collapsing to a 26 px rail.
 
-The flag-gated authoring selector additionally offers `None — full heart`. In that state the shell
-uses the solo anatomy layout and withholds the echo panel; selecting a populated authoring slot
-restores the two-panel presentation. This is the platform precursor to the rail's already-nullable
-`currentView()`, not the deferred learner rail itself.
+The centred column is 1240 px, everything fits one 1440 x 900 screen, and only the inspector's list
+scrolls. The two panels share one skeleton: 32 px caption, `flex` image, 120 px shelf, 28 px
+controls, 10 px inset, escape hatch bottom-right of each shelf. `tests/visual/viewer.spec.ts`
+measures all of it.
+
+`?mode=`, `?view=`, `?pack=`, `?freeze=1` and `?polar=` are read on load; `?mode=`, `?pack=` and —
+since 2026-08-23 — `?view=` are written back, so the band is shareable. The band is the selector and
+`?view=` is its starting position rather than the only route.
+
+Not built: the pinned expandable provenance strip, the full `?a=`/`?v=`/`?s=` scheme, the
+normal-vs-lesion synced-camera toggle, and the inspector's proposed fourth **Authoring** tab — the
+authoring surface currently takes a second collapsed strip beside Model settings, clearly labelled
+as having no drawn home yet.
 
 Switching pack is state, not a page load: the viewer's scene effect already keys on the pack and its
 glTF URL, so choosing a chip rebuilds the scene and nothing else.
 
-Not built: the view family rail, the pinned expandable provenance strip, the full
-`?a=`/`?v=`/`?s=` scheme, and the normal-vs-lesion synced-camera toggle.
+

@@ -1,6 +1,6 @@
 # Module contracts
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
 One page per engine module, from `docs/build_plan.md` ("Architecture: engine + content packs").
 They describe the interface and behaviour each module owes the rest of the system.
@@ -15,7 +15,7 @@ clinical or UX choices into permanent contract gates.
 | pack-loader | [`pack-loader.md`](pack-loader.md) | implemented; revisit at schema v1 |
 | viewer-core | [`viewer-core.md`](viewer-core.md) | implemented for the desktop slice: free orbit, framing, direct-manipulation cut handles, echo-synced and free cutter modes, solid stencil caps, ghost cutaway, probe indicator and control pad, beam dim, match-echo camera, and per-structure isolate/hide/filter controls. Outstanding now: labels and measurement. Phone gestures are a separate deferred workstream. |
 | echo-renderer | [`echo-renderer.md`](echo-renderer.md) | implemented: scan, separable PSF, display passes over the labelled volume, per-view tuning, simulated labelling. Outstanding: motion, secondary rays, per-view `echo_tuning` authored rather than defaulted |
-| view rail + sweep scrubber | [`view-rail-sweep-scrubber.md`](view-rail-sweep-scrubber.md) | not built — wave 1d. One sweep slider and the probe control pad stand in; views are reachable only by `?view=` |
+| view rail + sweep scrubber | [`view-rail-sweep-scrubber.md`](view-rail-sweep-scrubber.md) | not built as specified. The **view band** and the echo panel's **fan edge slider** answer it (2026-08-23); the contract stands as the requirements they were held to |
 | provenance UI | [`provenance-ui.md`](provenance-ui.md) | partial: the echo panel carries the simulated badge, the draft flag and the licence line. The pinned expandable strip is not built |
 | authoring mode | [`authoring-mode.md`](authoring-mode.md) | implemented through guarded export-to-pack ingestion: camera placement, monotonic draft-depth expansion, local overrides, IndexedDB persistence, and strict export/import. Four-chamber axis capture is REMOVED (2026-08-21): no imaging view defines the patient frame. Outstanding: broader authoring workflow |
 | app shell | [`app-shell.md`](app-shell.md) | partial: Echo/Explore modes, `?mode=`/`?view=`/`?pack=` deep links, responsive two-panel stage, the undismissible non-diagnostic notice. Outstanding: the view rail, the provenance strip, the full `?a=`/`?v=`/`?s=` scheme |
@@ -31,7 +31,7 @@ clinical or UX choices into permanent contract gates.
 | --- | --- | --- |
 | What it is | Infinite oriented plane `{N, s}` relative to pivot `C` | Finite sector derived from a saved probe pose |
 | Where it lives | Runtime inspection state; seeded from optional `interaction.free_cut` | `views[].probe` in the pack |
-| Who moves it | The learner, freely | The sweep, through the scrubber or the probe control pad; or the learner directly, once the probe is explicitly unlocked |
+| Who moves it | The learner, freely | The sweep, through the echo panel's fan edge slider; or the learner directly, by moving the probe past what the view authored |
 | Clinical claim | None | Whatever its metadata truthfully states; it may be `draft` |
 | Serialized into `views[]` | **Never** | It *is* the view |
 

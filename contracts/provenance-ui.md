@@ -1,9 +1,15 @@
 # Contract: provenance UI
 
-**Last Updated:** 2026-08-22 14:47 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
 **Owns:** `src/provenance/**`
-**Status:** contract only. Implementation is wave 2.
+**Status:** contract only; implementation is still wave 2. What exists as of 2026-08-23 is the
+inspector's **Pack tab** (`src/ui/Inspector.tsx`, `src/ui/viewFacts.ts`): pack, schema, structures,
+views, licence state, vetting, and — in one block that cannot be separated from the licence it is a
+condition of — the CC BY attribution, creator and source. The `simulated` label is a chip in the
+echo caption and the full non-diagnostic sentence is in the top bar, both unconditional. That is
+rules 4 and 5 met and part of rule 1; the one-line expandable strip, the draft badge as a badge, and
+the consolidated credits screen are still unbuilt.
 **Spec:** `docs/build_plan.md` v1.2 — "Architecture" (5), "Licensing plan"; `docs/mvp_scope.md` locked decision 6.
 
 ## Responsibility

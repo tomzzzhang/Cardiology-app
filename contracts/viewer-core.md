@@ -1,6 +1,6 @@
 # Contract: viewer-core
 
-**Last Updated:** 2026-08-22 19:35 EDT
+**Last Updated:** 2026-08-23 03:05 EDT
 
 **Owns:** `src/viewer/**`
 **Status:** implemented for the wave 1c slice. Superseded clauses are marked below; where this
@@ -95,8 +95,21 @@ The heart is the subject and the chest is scenery, and each of these is a rule:
 - never beam-dimmed: the beam images the pack's echo volume, not the reference chest;
 - never capped by the heart cutter, which is a tool for reading the heart;
 - never labelled in Echo;
-- never part of heart bounds, pivot, default framing or probe clearance. **Fit chest** is an
-  explicit action and never becomes the default; `Reset` returns to the heart's framing.
+- never part of heart bounds, pivot, default framing or probe clearance. **Fit** is an explicit
+  action and never becomes the default; `Reset view` returns to the heart's framing.
+
+**There is no master Chest toggle** *(2026-08-23, with the approved UI design)*. Skin, skeleton and
+lungs ARE the chest: if all three are off there is no chest, so a parent switch would be a fourth
+state with no independent meaning — a control you have to explain. `Fit` and the row's own label dim
+with the three children instead. All three still start OFF, for the reason that has not changed: the
+chest is a composite rather than a patient, and turning it on changes what the app IS on first load.
+
+**How solid each layer is drawn is a MODEL SETTING** *(2026-08-23)*, not a viewer control: it is a
+property of the thing rather than a statement about what is on screen. It is per layer now, where
+only the skin had a control before. `chestContext.setGroupOpacity` sets a control's whole group to
+one value, flattening the four-point differences `GROUP_STYLE` tunes between ribs, sternum, spine
+and shoulder — a difference nobody can see at a quarter opaque, against one number a person can hold
+in their head.
 
 **The one measurement the chest is allowed, and it is not clearance.** *(Added 2026-08-22.)* In the
 AUTHORING build only, when a body context with a chest is bound, the viewer measures the distance
@@ -200,29 +213,36 @@ A separate object with a separate data path. Built from `views[].probe`: anchor 
 basis = `beam_axis`/`lateral_axis`, extent from `probe.fan`. One source of truth, so the wedge on the
 model and the echo fan match **one-to-one**.
 
-In learner mode the wedge is driven by the sweep — through the scrubber slider or through the
-**probe control pad**, which is an input rather than a second owner: its fan buttons write the same
-`t` the slider writes, hard-clamped to [0, 1], so every pose they can reach is
-`frameAt(probe, sweep, t)` by construction.
+**THE PROBE'S CONTROLS ARE THE ECHO PANEL'S** *(owner decision, 2026-08-23, with the approved UI
+design)*. Every probe axis changes the echo image, so the 3D view is the explanation and not the
+target. The probe control pad that used to sit over the anatomy — 101 x 88 px of eleven 18-24 px
+buttons — is gone, and with it the `Free probe` toggle. What replaced it lives on the echo panel and
+is described in `contracts/echo-renderer.md`; what viewer-core still owns is the wedge those
+controls move.
 
-**Buttons, not a drag.** A revision of this slice had a curved arrow under the probe that scrubbed
-the sweep, and it is gone. Positioning a transducer is not a drag: the probe turns about three of its
-OWN axes, a drag has two degrees of freedom and no way to say which it meant, and even the one motion
-a drag can express unambiguously is better served by a button that steps a known amount than by a
-gesture whose gain depends on where the camera is. The pad is a game-controller cross — fan up and
-down, aim left and right — with roll in the top corners and stand-off in the bottom ones. Locked it
-shows only the fan pair, because the other five have no on-track meaning.
+The relationship is unchanged and is what matters here. The wedge is driven by the sweep, and the
+control that drives it is an INPUT rather than a second owner: inside the sweep's authored band the
+pose is `frameAt(probe, sweep, t)` by construction, hard-clamped to [0, 1], so every pose reachable
+without leaving the band is one the pack authored.
 
-**The one exception, and it is explicit.** *(Owner decision, 2026-08-19; supersedes "viewer-core
-exposes no learner-facing control that repositions a saved wedge".)* A **Free probe** toggle
-unlocks the probe. It then turns about its own axes and slides along its own beam:
+**Buttons and sliders, not a drag on the model.** A revision of this slice had a curved arrow under
+the probe that scrubbed the sweep, and it is gone. Positioning a transducer is not a drag: the probe
+turns about three of its OWN axes, a drag has two degrees of freedom and no way to say which it
+meant, and even the one motion a drag can express unambiguously is better served by a control that
+steps a known amount than by a gesture whose gain depends on where the camera is.
+
+**Leaving the track is explicit, and it is a MOTION rather than a mode.** *(Owner decision,
+2026-08-23; amends the 2026-08-19 decision that introduced the `Free probe` toggle, which itself
+superseded "viewer-core exposes no learner-facing control that repositions a saved wedge".)* There
+is no toggle: moving the probe past what the view authored withdraws the view's name, and moving it
+back restores it. The axes are unchanged:
 
 | Control | Axis | What is preserved |
 | --- | --- | --- |
-| fan (up/down) | the probe's lateral axis | the lateral axis; the plane sweeps through the heart |
-| aim (left/right) | the elevation normal | **the imaging plane itself** — same plane, different part of it |
-| roll (the two arcs) | the beam axis | the beam; the plane turns about it |
-| stand-off (the two chevrons) | translation along the beam | the orientation entirely |
+| fan (the edge slider) | the probe's lateral axis, or the sweep's own | the lateral axis; the plane sweeps through the heart |
+| aim (the edge slider) | the elevation normal | **the imaging plane itself** — same plane, different part of it |
+| roll (the tier) | the beam axis | the beam; the plane turns about it |
+| lift (the tier) | translation along the beam | the orientation entirely |
 
 Each rotation preserves exactly one axis of the frame, and those three invariants are what the tests
 pin — "left and right maintain the same plane" is a claim about geometry, not about the code.
@@ -263,7 +283,9 @@ of the best packs on the shelf could not be looked at at all.)*
 imaging a whole heart: the wedge, the beam dim and the echo raster are all statements about what the
 beam crosses, and a learner who had isolated one coronary branch would be reading an echo of a heart
 that is not the heart beside it. So in Echo the structure list does not render, nothing is hidden,
-and no click handler is passed — the gesture does not exist there rather than being disabled. The
+and no click handler is passed — the gesture does not exist there rather than being disabled. Since
+2026-08-23 the inspector's Structures TAB is still there in Echo and says that sentence where the
+list would have been, which going blank never did. The
 state survives the trip: switching to Echo and back returns the learner to what they had isolated,
 because the isolate is a statement about the model rather than about the mode.
 
