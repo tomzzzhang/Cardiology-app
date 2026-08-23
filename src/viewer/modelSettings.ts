@@ -67,31 +67,53 @@ export interface ModelSettings {
 }
 
 /**
- * The default opacity of a control's groups.
+ * The mean of a control's own groups, which is what `chestContext.ts` tunes.
  *
  * A control switches several groups — `skeleton` is ribs, sternum, spine and
- * shoulder — and `chestContext.ts` gives each its own tuned value, within four
- * percentage points of the others. The control's default is the mean, and
- * setting it flattens the four to one number. Four points of opacity at a
- * quarter opaque is not a difference anybody can see, and one number per
- * control is a control a person can hold in their head.
+ * shoulder — each with its own value within four percentage points of the
+ * others. Four points at a quarter opaque is not a difference anybody can see,
+ * and one number per control is a control a person can hold in their head.
+ *
+ * It is no longer what the app STARTS at: see `DEFAULT_BODY_OPACITY`.
  */
-export function defaultBodyOpacity(control: ChestControl): number {
+export function tunedBodyOpacity(control: ChestControl): number {
   const groups = GROUP_CONTROLS[control];
   const total = groups.reduce((sum, group) => sum + GROUP_STYLE[group].opacity, 0);
   return Math.round((total / groups.length) * 100) / 100;
 }
 
-/** What the app ships. Every one of these is a display choice, freely reversible. */
+/**
+ * What the three body layers START at *(owner decision, 2026-08-23)*.
+ *
+ * The app now opens with all three ON — the first thing on screen is a whole
+ * upright chest — and the values `chestContext.ts` tuned were tuned for a chest
+ * that was opt-in and mostly looked at one layer at a time. All three at once
+ * at those values is a fog. Skin is the shell you look THROUGH and gets the
+ * least; bone and lung are the landmarks a transducer is placed against and get
+ * twice that.
+ *
+ * Display choices, freely reversible, and the `Default` button in the settings
+ * strip is what returns to them.
+ */
+export const DEFAULT_BODY_OPACITY: Readonly<Record<ChestControl, number>> = Object.freeze({
+  skin: 0.05,
+  skeleton: 0.1,
+  lungs: 0.1,
+});
+
+/**
+ * What the app ships.
+ *
+ * `clinical` lighting rather than `studio` *(owner decision, 2026-08-23)*: a
+ * hard key and weak fills, so a cut face reads by its shading. With three body
+ * layers drawn around the heart the ambient-heavy rig had no shadow left to
+ * separate them by.
+ */
 export function defaultModelSettings(): ModelSettings {
   return {
     heart: { brightness: 1, tint: 'full', cutFace: 'tissue' },
-    body: {
-      skin: defaultBodyOpacity('skin'),
-      skeleton: defaultBodyOpacity('skeleton'),
-      lungs: defaultBodyOpacity('lungs'),
-    },
-    lighting: { preset: 'studio', intensity: 1, keyOffsetDeg: 0 },
+    body: { ...DEFAULT_BODY_OPACITY },
+    lighting: { preset: 'clinical', intensity: 1, keyOffsetDeg: 0 },
     beamDim: { luminance: DIM_LUMINANCE, saturation: DIM_SATURATION },
   };
 }

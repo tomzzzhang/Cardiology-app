@@ -13,11 +13,12 @@ import { describe, expect, it } from 'vitest';
 import { DIM_LUMINANCE, DIM_SATURATION, dimmedColour } from '../../src/viewer/beamDim.ts';
 import { GROUP_CONTROLS, GROUP_STYLE } from '../../src/viewer/chestContext.ts';
 import {
+  DEFAULT_BODY_OPACITY,
   LIGHTING_PRESETS,
   clampModelSettings,
-  defaultBodyOpacity,
   defaultModelSettings,
   tintedColour,
+  tunedBodyOpacity,
 } from '../../src/viewer/modelSettings.ts';
 import { PALETTE } from '../../src/viewer/palette.ts';
 
@@ -28,24 +29,37 @@ describe('the defaults are the shipped values, not a second copy of them', () =>
     expect(settings.beamDim.saturation).toBe(DIM_SATURATION);
   });
 
-  it('starts every body layer on the mean of its own groups', () => {
+  /*
+   * The app opens with all three body layers ON, so what it opens at is an
+   * owner choice rather than the per-group values `chestContext.ts` tuned for a
+   * chest that was opt-in. Both numbers still exist and both are reachable —
+   * that is the point of keeping `tunedBodyOpacity`.
+   */
+  it('starts every body layer on the owner’s chosen opacity', () => {
     const settings = defaultModelSettings();
-    for (const control of ['skin', 'skeleton', 'lungs'] as const) {
-      const groups = GROUP_CONTROLS[control];
-      // Rounded to whole percentage points, because the stepper works in them
-      // and a default the stepper cannot return to is a default you lose.
-      const mean = Math.round(
-        (groups.reduce((sum, group) => sum + GROUP_STYLE[group].opacity, 0) / groups.length) * 100,
-      ) / 100;
-      expect(settings.body[control], control).toBe(mean);
-      expect(defaultBodyOpacity(control), control).toBe(mean);
+    expect(settings.body).toEqual({ skin: 0.05, skeleton: 0.1, lungs: 0.1 });
+    expect(settings.body).toEqual(DEFAULT_BODY_OPACITY);
+    // Whole percentage points, because the stepper works in them and a default
+    // the stepper cannot return to is a default you lose.
+    for (const value of Object.values(settings.body)) {
+      expect(Math.round(value * 100) / 100).toBe(value);
     }
   });
 
-  it('starts the heart on the palette as authored, and the studio rig', () => {
+  it('still knows what chestContext tuned, per control', () => {
+    for (const control of ['skin', 'skeleton', 'lungs'] as const) {
+      const groups = GROUP_CONTROLS[control];
+      const mean = Math.round(
+        (groups.reduce((sum, group) => sum + GROUP_STYLE[group].opacity, 0) / groups.length) * 100,
+      ) / 100;
+      expect(tunedBodyOpacity(control), control).toBe(mean);
+    }
+  });
+
+  it('starts the heart on the palette as authored, and the clinical rig', () => {
     const settings = defaultModelSettings();
     expect(settings.heart).toEqual({ brightness: 1, tint: 'full', cutFace: 'tissue' });
-    expect(settings.lighting.preset).toBe('studio');
+    expect(settings.lighting.preset).toBe('clinical');
     expect(settings.lighting.intensity).toBe(1);
     expect(settings.lighting.keyOffsetDeg).toBe(0);
   });

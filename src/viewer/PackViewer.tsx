@@ -59,6 +59,7 @@ import {
   glideStep,
   orbitPose,
   orientationFromYawPitch,
+  orientationLooking,
   shortestTarget,
 } from './orbit.ts';
 import {
@@ -318,6 +319,8 @@ interface ViewerApi {
   setCineFrame: (index: number) => void;
   /** Returns the depth the slider should now show, in the new mode's terms. */
   setCutterMode: (mode: CutterMode) => number;
+  /** A different view of the SAME model: reframe and re-aim, rebuild nothing. */
+  setViewIndex: (moveCamera: boolean) => void;
   resetCamera: () => void;
   matchEchoOrientation: (frame: ImagingFrame) => void;
   transitionAuthoringPose: (input: {
@@ -371,7 +374,7 @@ export default function PackViewer({
   const apiRef = useRef<ViewerApi | null>(null);
 
   const seeded = pack.interaction?.free_cut;
-  const [cutEnabled, setCutEnabled] = useState(seeded !== undefined && imagingActive);
+  const [cutEnabled, setCutEnabled] = useState(seeded !== undefined);
   /**
    * The cutter's signed depth value.
    *
@@ -385,7 +388,15 @@ export default function PackViewer({
   const [cutOffset, setCutOffset] = useState(seeded?.offset ?? 0);
   const [cutFlipped, setCutFlipped] = useState(false);
   /** UI-2: mark the imaged tissue by dimming what the beam misses. */
-  const [beamDim, setBeamDim] = useState(true);
+  /*
+   * The beam dim starts OFF *(owner decision, 2026-08-23)*.
+   *
+   * It marks the tissue the beam does not reach, which is a question about a
+   * probe — and the app opens on the neutral full-heart presentation with no
+   * probe in it. Coming on by default meant the first thing anyone saw after
+   * choosing a view was two thirds of the model at 60% luminance.
+   */
+  const [beamDim, setBeamDim] = useState(false);
   /**
    * WHICH WAY IS UP, as an option rather than as the only behaviour.
    *
@@ -397,7 +408,16 @@ export default function PackViewer({
    * not world up, because those are the same thing only while the heart happens
    * to be upright.
    */
-  const [horizonLock, setHorizonLock] = useState(false);
+  /*
+   * `Level` starts ON *(owner decision, 2026-08-23)*.
+   *
+   * The app opens on a whole upright chest, and upright is the claim: body `+Z`
+   * held vertical under orbit is what makes it a chest rather than a shape. The
+   * reason it was off — the turntable could not reach every angle — was about
+   * an orbit CONSTRAINT and does not apply here, because this holds one axis
+   * and leaves the rest of the sphere reachable.
+   */
+  const [horizonLock, setHorizonLock] = useState(true);
   /**
    * The cine axis: WHICH GEOMETRY is on screen, not where the probe is.
    *
@@ -426,13 +446,17 @@ export default function PackViewer({
    * Skin, skeleton and lungs ARE the chest. A parent switch would be a fourth
    * state with no independent meaning — if all three children are off there is
    * no chest — and a control you have to explain is a control that should not
-   * exist. All three start OFF: the chest is provisional and is a composite
-   * rather than a patient, and turning it on changes what the app IS on first
-   * load, which is an owner decision rather than something the presence of an
-   * asset should settle.
+   * exist.
+   *
+   * All three start ON *(owner decision, 2026-08-23, reversing the 2026-08-22
+   * default)*. What the app IS on first load is a whole upright chest with a
+   * heart inside it, which is the thing a transducer is placed against; making
+   * that opt-in meant the first screen was a heart floating in nothing. It is
+   * still a composite rather than a patient, and the inspector's Pack tab and
+   * the context's own descriptor say so.
    */
   const [chestGroups, setChestGroups] = useState<Record<ChestControl, boolean>>({
-    skin: false, skeleton: false, lungs: false,
+    skin: true, skeleton: true, lungs: true,
   });
   const chestShown = chestGroups.skin || chestGroups.skeleton || chestGroups.lungs;
   const [chestFailed, setChestFailed] = useState(false);
@@ -484,6 +508,24 @@ export default function PackViewer({
    */
   const modelSettingsRef = useRef(modelSettings);
   modelSettingsRef.current = modelSettings;
+  /*
+   * WHICH VIEW, read through a ref inside the scene effect.
+   *
+   * It was a DEPENDENCY of that effect, which was free while `?view=` was the
+   * only thing that could change it — a reload changed it, and the scene was
+   * being rebuilt anyway. The view band changes it on every chip press, and the
+   * effect then tore down and rebuilt the whole scene: a five-megabyte glTF
+   * reload, the reference chest re-fetched from scratch, and the surface sample
+   * the probe's own bounds are measured against emptied. On the chamber pack
+   * that showed as the body layers going missing on the A and B views and the
+   * stand-off reading `Infinity`.
+   *
+   * The three places inside the scene that need the view read it from here, and
+   * `setViewIndex` below reframes and re-syncs the probe the way `setMode`
+   * does for its own change.
+   */
+  const viewIndexRef = useRef(viewIndex);
+  viewIndexRef.current = viewIndex;
   const imagingActiveRef = useRef(imagingActive);
   imagingActiveRef.current = imagingActive;
   const poseTransitioningRef = useRef(false);
@@ -809,6 +851,35 @@ export default function PackViewer({
      * the pole that pitch used to be clamped away from. See `orbit.ts`.
      */
     const REST = orientationFromYawPitch(0.9, 0.35);
+
+    /**
+     * The view direction the NEUTRAL presentation rests at: the patient, from
+     * the front and a little to their left.
+     *
+     * *(Owner decision, 2026-08-23: the app opens on an upright chest.)* The
+     * body frame is `+X` patient-left, `+Y` posterior, `+Z` superior, so a
+     * camera looking POSTERIORLY is a camera in front of the patient. Dead-on
+     * frontal is flat through three translucent shells, so it is turned twenty
+     * degrees toward the patient's left and lifted a little — which is also
+     * roughly where a hand stands.
+     *
+     * Level, always, whatever the lock says: `Level` is on by default and the
+     * whole claim of this screen is that the chest is UPRIGHT.
+     */
+    const NEUTRAL_FORWARD = new THREE.Vector3(-0.36, 1, -0.1).normalize();
+
+    /**
+     * Where the camera rests, which depends on what is on screen.
+     *
+     * A view of the heart rests where it always has. The neutral presentation
+     * rests facing the chest, because that is what it is a picture of.
+     */
+    const restOrientation = () => (
+      !imagingViewActive && chest !== null && chestShown
+        ? orientationLooking(NEUTRAL_FORWARD, lockAxis)
+        : REST
+    );
+
     let orientation = REST.clone();
 
     const applyCamera = () => {
@@ -1078,6 +1149,20 @@ export default function PackViewer({
      * slider, so the two controls agree on how big the model is.
      */
     const framingRadius = () => {
+      /*
+       * THE NEUTRAL PRESENTATION FRAMES THE CHEST.
+       *
+       * The standing rule — `Fit` is explicit and never automatic — protects
+       * the HEART's framing, and it is unchanged: the moment a view is on
+       * screen, the framing is the heart's and its probe's. This state is not a
+       * view of the heart. It is a picture of a chest with a heart in it
+       * *(owner decision, 2026-08-23)*, and framing it on the heart showed a
+       * rib cage cropped at the panel edge.
+       */
+      if (!imagingViewActive && chest !== null && chestShown) {
+        const chestRadius = chest.radiusAbout(pivot);
+        if (chestRadius > 0) return (chestRadius / Math.sin((camera.fov * Math.PI) / 360)) * 0.85;
+      }
       const fit = framedReach || reach;
       if (fit === 0) return radius;
       const vertical = (camera.fov * Math.PI) / 180;
@@ -1095,7 +1180,7 @@ export default function PackViewer({
     const measureFraming = () => {
       framedReach = reach;
       if (viewerMode !== 'echo' || !imagingViewActive) return;
-      const view = pack.views[viewIndex];
+      const view = pack.views[viewIndexRef.current];
       if (!view) return;
       /*
        * The travel path comes back in MODEL space and `pivot` is in BODY
@@ -1434,7 +1519,7 @@ export default function PackViewer({
 
     /** The probe and its arrow exist only in echo mode, and only with a sweep. */
     const syncProbeObjects = () => {
-      const view = pack.views[viewIndex];
+      const view = pack.views[viewIndexRef.current];
       /*
        * EXPLORE HAS NO PROBE, in any build. Echo is where a probe lives.
        *
@@ -2026,7 +2111,7 @@ export default function PackViewer({
         // not an arbitrary roll.
         inPlaneU.copy(planeBasis(cut.normal).u);
 
-        const view = pack.views[viewIndex];
+        const view = pack.views[viewIndexRef.current];
         if (view) {
           currentFrame = frameToBody(modelToBody, freePoseRef.current
             ? imagingFrame(freePoseRef.current)
@@ -2045,9 +2130,11 @@ export default function PackViewer({
          * resolves, everything above it still works — which is the requirement,
          * not a happy accident of ordering.
          *
-         * It is added to the scene but starts HIDDEN. Showing a chest by
-         * default would change what the app is on first load, and that is the
-         * owner's call rather than a side effect of the assets existing.
+         * It arrives visible since 2026-08-23, because the owner's call is now
+         * that a whole upright chest IS what the app is on first load. When it
+         * lands into the neutral presentation it also takes the camera: the
+         * scene was framed and pointed at a heart, and this screen is a picture
+         * of a chest.
          */
         if (chestGltfUrl) {
           loadChestContext(chestGltfUrl)
@@ -2062,6 +2149,14 @@ export default function PackViewer({
               context.setVisible(chestShown);
               scene.add(context.object);
               host.dataset.chest = 'loaded';
+              for (const [control, opacity] of Object.entries(modelSettingsRef.current.body)) {
+                context.setGroupOpacity(control as ChestControl, opacity);
+              }
+              if (framed && !imagingViewActive && chestShown) {
+                orientation = restOrientation().clone();
+                radius = framingRadius();
+                applyCamera();
+              }
               schedule();
             })
             .catch((error: unknown) => {
@@ -2227,6 +2322,40 @@ export default function PackViewer({
         coarse = next;
         applyReveal(null, null);
       },
+      /**
+       * A different view of the SAME model.
+       *
+       * Everything the scene holds — the glTF, the chest, the caps, the surface
+       * sample — belongs to the pack and not to the view, so none of it is
+       * rebuilt. What changes is what the camera has to fit, where the probe
+       * is, and which plane the echo-synced cutter follows.
+       */
+      setViewIndex: (moveCamera) => {
+        const view = pack.views[viewIndexRef.current];
+        if (view) {
+          currentFrame = frameToBody(modelToBody, freePoseRef.current
+            ? imagingFrame(freePoseRef.current)
+            : frameAt(view.probe, view.sweep, scrubRef.current));
+          for (const uniforms of dimUniforms) setBeamFrame(uniforms, currentFrame);
+        }
+        measureFraming();
+        if (framed) {
+          radius = framingRadius();
+          applyCamera();
+        }
+        syncProbeObjects();
+        applyCut();
+        /*
+         * Turning the model to face the new view's plane is the same
+         * explanation an authoring transition gives, and opening a view without
+         * one leaves the reader to work out what moved. Camera only.
+         */
+        if (moveCamera && currentFrame && !preventAuthoringAutoRotationRef.current) {
+          glideTo(echoOrientation(currentFrame));
+        }
+        reconcileEchoCutFacingCamera();
+        schedule();
+      },
       setMode: (next) => {
         cancelGlide(true);
         const wasFramedFor = framedReach;
@@ -2318,8 +2447,15 @@ export default function PackViewer({
        * action the learner asks for and which never becomes the default.
        */
       setChestVisible: (on) => {
+        const was = chestShown;
         chestShown = on;
         chest?.setVisible(on);
+        // The neutral presentation frames the CHEST, so whether there is one
+        // changes what the camera has to fit.
+        if (framed && was !== on && !imagingViewActive) {
+          radius = framingRadius();
+          applyCamera();
+        }
         schedule();
       },
       setChestGroupVisible: (control, on) => {
@@ -2362,7 +2498,7 @@ export default function PackViewer({
       },
       resetCamera: () => {
         radius = framingRadius();
-        glideTo(REST);
+        glideTo(restOrientation());
       },
       /*
        * CAMERA ONLY, and structurally so: `echoOrientation` takes an
@@ -2382,16 +2518,23 @@ export default function PackViewer({
         host.dataset.imagingActive = String(next);
 
         if (!next) {
+          /*
+           * The cutter goes FREE, because there is no imaging plane for it to
+           * follow. It does not go OFF: the app opens on this state and the cut
+           * is a default *(owner decision, 2026-08-23)*, so what it shows is a
+           * whole upright chest with the heart opened along a free plane rather
+           * than a closed shape inside a shell. `cutEnabled` is the React state
+           * that decides, and the effect below re-applies it.
+           */
           cutter = 'free';
-          cutActive = false;
-          ghosts.visible = false;
+          ghosts.visible = cutActive && ghostOn;
         }
 
         measureFraming();
         if (framed) {
           radius = framingRadius();
           applyCamera();
-          if (!next && moveCamera) glideTo(REST);
+          if (!next && moveCamera) glideTo(restOrientation());
         }
 
         const strength = viewerMode === 'echo' && next ? beamStrength : 0;
@@ -2484,11 +2627,11 @@ export default function PackViewer({
       if (AUTHORING_ENABLED) host.removeAttribute('data-authoring-camera-orientation');
       delete host.dataset.cutHandles;
     };
-    // `mode` is read once here to seed the scene and is applied thereafter
-    // through `setMode`; listing it would reload a five-megabyte glTF on a
-    // mode switch.
+    // `mode` and `viewIndex` are read once here to seed the scene and are
+    // applied thereafter through `setMode` and `setViewIndex`; listing either
+    // would reload a five-megabyte glTF for a change that moves a camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gltfUrl, pack, viewIndex, modelToBody, chestGltfUrl]);
+  }, [gltfUrl, pack, modelToBody, chestGltfUrl]);
 
   /*
    * The cine axis.
@@ -2627,6 +2770,44 @@ export default function PackViewer({
     if (adopted !== undefined) setCutOffset(adopted);
     setCutEnabled(true);
   }, [gltfUrl, imagingActive, mode, pack, status]);
+
+  /*
+   * The imaging presentation reaches the scene through the API too.
+   *
+   * `imagingActive` was only ever raised from inside this component — by
+   * `beginAuthoringImaging`, which pushes it into the scene itself — so the
+   * prop and the scene could not disagree. The shell raises it now, on the
+   * pack's first view, and without this the scene never heard: it drew no
+   * probe, no wedge and no beam on a screen that was showing a view.
+   *
+   * `moveCamera` is false: the shell's own choice of view is what moved, and
+   * `setViewIndex` below is what explains it.
+   */
+  useEffect(() => {
+    if (status !== 'ready') return;
+    apiRef.current?.setImagingActive(imagingActive, false);
+  }, [imagingActive, status]);
+
+  /*
+   * A view change reaches the scene through the API, not through a rebuild.
+   *
+   * Skipped on the very first run for a scene: the effect that builds it has
+   * already seeded itself from `viewIndexRef`, and gliding the camera at that
+   * moment would fight the initial framing.
+   */
+  const seededViewRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    if (seededViewRef.current === null) {
+      seededViewRef.current = viewIndex;
+      return;
+    }
+    if (seededViewRef.current === viewIndex) return;
+    seededViewRef.current = viewIndex;
+    apiRef.current?.setViewIndex(mode === 'echo');
+  }, [viewIndex, status, mode]);
+
+  useEffect(() => { seededViewRef.current = null; }, [gltfUrl, pack]);
 
   /* --- model settings: pushed into the live scene, never rebuilding it ---- */
 
@@ -2943,9 +3124,11 @@ export default function PackViewer({
       ? null
       : pack.meshes.structures.find((structure) => structure.id === id)?.display_label ?? id;
   const hoveredLabel = structureLabel(hoveredId);
-  const viewLabel = imagingActive && view !== undefined
-    ? view.name
-    : `${pack.meta.display_name} — full heart`;
+  /*
+   * The model's own name is in the TOP BAR, so a caption that repeated it spent
+   * thirty-two pixels saying the same thing twice — and truncated doing it.
+   */
+  const viewLabel = imagingActive && view !== undefined ? view.name : 'Full heart';
   const title = hoveredLabel ?? isolatedLabel ?? viewLabel;
   const note = hoveredLabel !== null
     ? 'under the pointer'

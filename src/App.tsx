@@ -32,12 +32,15 @@ import EchoPanel, { type ProbeControls } from './echo/EchoPanel.tsx';
 import type { ProbePose } from './schema/packV0.ts';
 import { imagingFrame, poseAt } from './echo/probeFrame.ts';
 import {
+  LIFT_OFF_SKIN_LIMIT_MM,
+  MIN_CLEARANCE_MM,
   NUDGE_DEG,
+  PRESS_INTO_SKIN_MM,
   STANDOFF_STEP_MM,
   hasLeftTrack,
   movedAlongBeam,
   nudgedPose,
-  standOffStepAllowed,
+  skinStepAllowed,
   steppedFanDepth,
 } from './viewer/freeProbe.ts';
 import { sweepHomeT, sweepPositionOf } from './viewer/probeControl.ts';
@@ -198,18 +201,23 @@ export default function App() {
   /**
    * Whether a probe view is on screen, or the neutral full-heart presentation.
    *
-   * **The authoring build now opens on the pack's first view rather than on
-   * `None — full heart`.** That default was set when the flag-gated droplist
-   * was the only way to reach a view at all, and the neutral state existed so
-   * the selector had something honest to start on. The view band is on screen
-   * at all times now, `Full heart` is one visible chip, and the approved
-   * design's default screen is Echo with a view open — so opening on nothing
-   * costs a click and shows an empty half-stage for no gain. The nullable state
-   * itself is unchanged and is still a real presentation state.
+   * **The app opens on the neutral state** *(owner decision, 2026-08-23)*: a
+   * whole upright chest with every layer drawn and no probe in it, beside an
+   * echo panel that says it has nothing to image. That is what the app IS
+   * before anybody has chosen anything, and it is the screen that makes the
+   * band's purpose obvious — the chest is there, the plane is not, and the
+   * chips are where you get one.
    *
-   * A pack with no views has nothing to open and starts neutral either way.
+   * A `?view=` link is a request to be shown a view, so its presence overrides
+   * this. Nothing else does: the pack's first view is no longer opened for you.
+   *
+   * The learner build has no neutral state and never has: `imagingActive` is
+   * `!AUTHORING_ENABLED || …`, which folds to a constant true with the flag
+   * off, and the whole nullable path leaves with it.
    */
-  const [imagingViewActive, setImagingViewActive] = useState(!AUTHORING_ENABLED);
+  const [imagingViewActive, setImagingViewActive] = useState(
+    !AUTHORING_ENABLED || requestedView() !== null,
+  );
   const [workingAuthoringView, setWorkingAuthoringView] = useState<AuthoringViewIdentity | null>(
     null,
   );
@@ -371,7 +379,9 @@ export default function App() {
     const index = requestedViewIndex(loadedPack);
     setViewIndex(index);
     setScrub(sweepHomeT(loadedPack.views[index]?.sweep));
-    setImagingViewActive(loadedPack.views.length > 0);
+    setImagingViewActive(
+      !AUTHORING_ENABLED || (requestedView() !== null && loadedPack.views.length > 0),
+    );
   }, [loadedPack]);
 
   const view = loadedPack?.views[viewIndex];
@@ -456,21 +466,86 @@ export default function App() {
     setOffsets((current) => ({ ...current, fan: fanValueRef.current, ...patch }));
   }, []);
 
-  const stepAllowed = useCallback((from: ProbePose, to: ProbePose) => {
-    if (measure === null) return true;
-    return standOffStepAllowed(
-      measure.clearanceMm(from.origin as [number, number, number]),
-      measure.clearanceMm(to.origin as [number, number, number]),
+  /**
+   * How far into the body the aperture is, SIGNED, in pack units.
+   *
+   * Positive is inside the skin, negative is off the patient. The chest can
+   * only give an unsigned point-to-surface distance, so the sign is recovered
+   * from the beam: the beam points INTO the body by construction, so if moving
+   * a hair along it takes the aperture FURTHER from the skin, the aperture is
+   * already inside it.
+   *
+   * Null when no chest is bound, which is five of the ten packs. The caller
+   * falls back to the heart's own near stop there, which is the only surface
+   * those packs have.
+   */
+  const signedSkinDepthMm = useCallback((pose: ProbePose): number | null => {
+    if (measure === null) return null;
+    const here = measure.skinDistanceMm(pose.origin as [number, number, number]);
+    if (here === null) return null;
+    const ahead = measure.skinDistanceMm(
+      movedAlongBeam(pose, 0.5).origin as [number, number, number],
     );
+    if (ahead === null) return null;
+    return ahead > here ? here : -here;
   }, [measure]);
 
+  /**
+   * The one stop that holds whatever else does: the aperture is never inside
+   * the heart.
+   *
+   * A barrier rather than a trap, exactly as `standOffStepAllowed` was — from
+   * inside, every move lands inside, and a land-outside-only rule would kill
+   * both buttons and leave the probe stuck there.
+   */
+  const clearsTheHeart = useCallback((from: ProbePose, to: ProbePose) => {
+    if (measure === null) return true;
+    const after = measure.clearanceMm(to.origin as [number, number, number]);
+    if (!Number.isFinite(after) || after >= MIN_CLEARANCE_MM) return true;
+    const before = measure.clearanceMm(from.origin as [number, number, number]);
+    return Number.isFinite(before) && after > before;
+  }, [measure]);
+
+  /**
+   * How far the Lift pair may still go, in each direction.
+   *
+   * **Two clicks of give inward, forty millimetres of air outward.** A
+   * transducer presses into skin by a couple of millimetres and no further, and
+   * it comes off the patient freely — at which point it images nothing, which
+   * is a thing to SHOW rather than to prevent.
+   *
+   * The inward cap is counted on `offsets.lift`, which is the number ON SCREEN,
+   * so the control and its own readout cannot disagree about when it stops. It
+   * is measured from the pose the view saved, and `scripts/check-probe-on-skin`
+   * guarantees that pose is on the skin — so from a view, two clicks is two
+   * clicks. A pose that is NOT on the skin, placed from the camera or lifted
+   * away, is a different case and the measurement is what answers it: while the
+   * aperture is still outside the skin, pressing in is approaching the patient
+   * and is not capped at all.
+   *
+   * The outward cap is the measurement's, because how much air there is has
+   * nothing to do with where the view started.
+   */
   const liftRoom = useMemo(() => {
     if (currentPose === null) return { press: true, lift: true };
+    const inward = movedAlongBeam(currentPose, STANDOFF_STEP_MM);
+    const outward = movedAlongBeam(currentPose, -STANDOFF_STEP_MM);
+    const depth = signedSkinDepthMm(currentPose);
+
+    const approaching = depth !== null && depth < 0;
+    const pressedIn = offsets.lift <= -PRESS_INTO_SKIN_MM;
+
     return {
-      press: stepAllowed(currentPose, movedAlongBeam(currentPose, STANDOFF_STEP_MM)),
-      lift: stepAllowed(currentPose, movedAlongBeam(currentPose, -STANDOFF_STEP_MM)),
+      press: clearsTheHeart(currentPose, inward)
+        && (approaching || !pressedIn)
+        && (depth === null || approaching
+          || skinStepAllowed(depth, signedSkinDepthMm(inward) ?? undefined)),
+      lift: clearsTheHeart(currentPose, outward)
+        && (depth === null
+          ? offsets.lift < LIFT_OFF_SKIN_LIMIT_MM
+          : skinStepAllowed(depth, signedSkinDepthMm(outward) ?? undefined)),
     };
-  }, [currentPose, stepAllowed]);
+  }, [clearsTheHeart, currentPose, offsets.lift, signedSkinDepthMm]);
 
   /** Back to the saved view, on its own track, with every offset dropped. */
   const recentre = useCallback(() => {
@@ -531,9 +606,11 @@ export default function App() {
          * only changes how far the transducer stands off the tissue.
          */
         onStep: (sign) => {
-          const next = movedAlongBeam(currentPose, -sign * STANDOFF_STEP_MM);
-          if (!stepAllowed(currentPose, next)) return;
-          moveProbe(next, { lift: offsets.lift + sign * STANDOFF_STEP_MM });
+          if (sign < 0 ? !liftRoom.press : !liftRoom.lift) return;
+          moveProbe(
+            movedAlongBeam(currentPose, -sign * STANDOFF_STEP_MM),
+            { lift: offsets.lift + sign * STANDOFF_STEP_MM },
+          );
         },
       },
       range: {
@@ -565,7 +642,7 @@ export default function App() {
     };
   }, [
     aim, currentPose, fan, fanValue, freePose, gainScale, imagingViewActive, liftRoom,
-    moveProbe, offsets, recentre, shownMode, stepAllowed, view, viewTransition.active,
+    moveProbe, offsets, recentre, shownMode, view, viewTransition.active,
   ]);
 
   /* --- the view band ------------------------------------------------------- */
@@ -760,8 +837,14 @@ export default function App() {
                * Explore always, and Echo on a pack with no volume, which only
                * an authoring build can reach.
                */
-              const solo = shownMode === 'explore' || echoVolume === undefined
-                || (AUTHORING_ENABLED && !imagingViewActive);
+              /*
+               * One column only when there is no second PANEL to put beside
+               * it. The neutral presentation keeps both, with the echo blank:
+               * a stage that went from two columns to one and back on every
+               * visit to the state the app opens in is a stage that moves
+               * under the hand for a reason nobody asked for.
+               */
+              const solo = shownMode === 'explore' || echoVolume === undefined;
               /*
                * EXPLORE ONLY, and structurally rather than by hiding a button.
                * Echo is a claim about one saved probe pose imaging a whole
@@ -842,8 +925,7 @@ export default function App() {
                         : undefined}
                     />
 
-                    {shownMode === 'echo' && echoVolume !== undefined
-                      && (!AUTHORING_ENABLED || imagingViewActive) && (
+                    {shownMode === 'echo' && echoVolume !== undefined && (
                       <EchoPanel
                         pack={pack}
                         volumeUrl={resolveAsset(packState.loaded, echoVolume.asset)}
@@ -858,6 +940,8 @@ export default function App() {
                         onApexFlip={setApexFlipped}
                         probe={probeControls}
                         gainScale={gainScale}
+                        active={!AUTHORING_ENABLED || imagingViewActive}
+                        offSkinMm={measured.offSkinMm}
                       />
                     )}
                   </div>
@@ -867,6 +951,7 @@ export default function App() {
                     onToggle={() => setSettingsOpen((open) => !open)}
                     settings={modelSettings}
                     onChange={setModelSettings}
+                    onReset={() => setModelSettingsRaw(defaultModelSettings())}
                     bodyAvailable={chestGltfUrl !== null}
                     beamAvailable={shownMode === 'echo' && imagingViewActive}
                   />

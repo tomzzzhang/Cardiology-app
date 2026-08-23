@@ -1,6 +1,15 @@
 import type { ImagingFrame } from './probeFrame.ts';
 
-/** The echo stage is deliberately fixed at 4:3 in `styles.css`. */
+/**
+ * The fallback aspect, for a caller with nothing measured to hand.
+ *
+ * The echo stage USED to be fixed at 4:3 in `styles.css`. It is `flex-grow`
+ * since 2026-08-23, so both panels' images end on the same line whatever is in
+ * their shelves — which means its aspect is whatever the stage gives it, and at
+ * 1440 x 900 that is nearer 0.85 than 1.33. The dots were still being placed
+ * for a 4:3 box and sat well inside the fan's actual edge. Callers pass the
+ * measured aspect; this is what remains for a unit test with no DOM.
+ */
 export const ECHO_STAGE_ASPECT = 4 / 3;
 /** One calibration dot per centimetre, matching the schema's authored depth unit. */
 export const DEPTH_MARKER_INTERVAL_MM = 10;

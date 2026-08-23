@@ -18,6 +18,19 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-status', 'ready', {
     timeout: 30_000,
   });
+  /*
+   * `ready` is the HEART. The reference chest is loaded behind it, deliberately
+   * — the heart is framed and interactive before the scenery arrives — and when
+   * it lands into the neutral presentation it reframes the camera and redraws.
+   *
+   * Every test below that samples pixels has to be after that, or it races the
+   * second draw and compares a background-coloured first frame against a real
+   * one. Two tests flaked exactly that way. The default pack always binds a
+   * context, so this always resolves; `failed` is the honest other outcome and
+   * settles the scene just as well.
+   */
+  await expect(page.getByTestId('anatomy-viewer'))
+    .toHaveAttribute('data-chest', /^(loaded|failed)$/, { timeout: 30_000 });
 });
 
 /**
@@ -292,11 +305,27 @@ test('calibrates the echo with one-centimetre depth dots on the screen-right fan
     expect(marker.box.bottom).toBeLessThanOrEqual(result.stage!.bottom + 0.01);
   }
 
-  // The default B1 presentation is vertex-down. A radial screen-right ruler
-  // therefore travels up and out along the fan edge as depth increases.
+  /*
+   * The default B1 presentation is vertex-down, so a radial screen-right ruler
+   * travels UP as depth increases, always.
+   *
+   * It travels OUT only while the fan's own edge is on screen. The stage is
+   * `flex-grow` since 2026-08-23 rather than a fixed 4:3 box, and at 1440 x 900
+   * it is portrait — an 80 degree sector runs off the sides well before full
+   * depth. `echoDepthMarkers` pins x at the crop boundary there and recomputes
+   * the axial coordinate from the SAME depth circle, which is why the dot stays
+   * on its own depth rather than merely being clamped. So: `left` never goes
+   * backwards, and once a dot is pinned every deeper one is pinned too.
+   */
+  let pinned = false;
   for (let index = 1; index < result.markers.length; index += 1) {
-    expect(result.markers[index].left).toBeGreaterThan(result.markers[index - 1].left);
-    expect(result.markers[index].top).toBeLessThan(result.markers[index - 1].top);
+    const previous = result.markers[index - 1];
+    const marker = result.markers[index];
+    expect(marker.top).toBeLessThan(previous.top);
+    expect(marker.left).toBeGreaterThanOrEqual(previous.left - 1e-9);
+    if (pinned) expect(marker.left).toBeCloseTo(previous.left, 6);
+    else if (Math.abs(marker.left - previous.left) < 1e-9) pinned = true;
+    else expect(marker.left).toBeGreaterThan(previous.left);
   }
 });
 
@@ -409,6 +438,15 @@ test('the orbit is not clamped at the poles', async ({ page }) => {
     // The viewer draws on demand via rAF; give it a frame to land.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   };
+
+  /*
+   * With the horizon LOCKED — the default since 2026-08-23 — the camera cannot
+   * go over the pole, and refusing to is the whole purpose of the lock. This
+   * test is about the unlocked trackball, which is what Explore always uses and
+   * what Echo uses with `Level` off.
+   */
+  await page.getByTestId('horizon-lock').uncheck();
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-horizon-lock', 'off');
 
   await dragBy(250);
   const nearPole = await snapshot();
@@ -1331,6 +1369,14 @@ test('a click on the model isolates, and a click on empty space shows all', asyn
 });
 
 test('a drag orbits and does not isolate anything', async ({ page }) => {
+  /*
+   * Every draw now carries three translucent chest shells as well as the heart
+   * and its stencil cap pass — the chest is on by default since 2026-08-23 —
+   * and under headless software GL with several workers running that is enough
+   * to cross the default budget on a test that drags. It passes in isolation
+   * and it is not a timing assertion; the extra room is the honest fix.
+   */
+  test.slow();
   // Switch modes rather than reloading: `beforeEach` has already loaded the
   // pack, and a second full load of a WebGL scene per test is what pushed this
   // file past the 30 s timeout under parallel workers.
@@ -1455,9 +1501,17 @@ test('an isolate made in Explore does not follow the learner into Echo', async (
 /*
  * ONE ANSWER ABOUT WHICH WAY IS UP, and it is two controls that agree.
  */
-test('the horizon lock is offered in Echo only, and defaults off', async ({ page }) => {
+test('the horizon lock is offered in Echo only, and defaults on', async ({ page }) => {
   const viewer = page.getByTestId('anatomy-viewer');
-  await expect(page.getByTestId('horizon-lock')).not.toBeChecked();
+  /*
+   * ON by default since 2026-08-23. The app opens on a whole upright chest and
+   * upright is the claim it is making: body `+Z` held vertical under orbit is
+   * what makes it a chest rather than a shape.
+   */
+  await expect(page.getByTestId('horizon-lock')).toBeChecked();
+  await expect(viewer).toHaveAttribute('data-horizon-lock', 'on');
+
+  await page.getByTestId('horizon-lock').uncheck();
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
 
   await page.getByTestId('horizon-lock').check();
@@ -1501,6 +1555,7 @@ test('the apex toggle flips the echo panel and never the model', async ({ page }
 
   const before = await anatomy();
   const framesBefore = await echoFrames();
+  const lockBefore = await viewer.getAttribute('data-horizon-lock');
 
   /*
    * A two-position SWITCH, not a Flip apex button. A button says what would
@@ -1515,10 +1570,11 @@ test('the apex toggle flips the echo panel and never the model', async ({ page }
   await expect(apex).toHaveAttribute('aria-checked', 'true');
   await expect(apex).toHaveAttribute('data-position', 'up');
 
-  // The echo redrew; the anatomy did not move at all.
+  // The echo redrew; the anatomy did not move at all, and neither did any of
+  // the anatomy panel's own state.
   expect(await echoFrames()).toBeGreaterThan(framesBefore);
   expect(await anatomy()).toBe(before);
-  await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
+  await expect(viewer).toHaveAttribute('data-horizon-lock', lockBefore ?? '');
 
   // Pressing it again is the pack's authored orientation back, exactly.
   await apex.click();
@@ -1909,6 +1965,13 @@ test('the learner build opens no IndexedDB database at all', async ({ page }) =>
  * transducer may stand to tissue — so each is asserted rather than assumed.
  */
 test('the reference chest is scene context and never anatomy', async ({ page }) => {
+  /*
+   * Nine layer toggles and a settings strip, each forcing a full redraw of a
+   * scene that now carries three translucent chest shells as well as the heart
+   * and its stencil cap pass. Slow under headless software GL when the suite
+   * runs several workers at once.
+   */
+  test.slow();
   await page.goto('?freeze=1');
   const viewer = page.getByTestId('anatomy-viewer');
   await expect(viewer).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
@@ -1918,36 +1981,45 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
    * THERE IS NO MASTER CHEST TOGGLE, and that is the design's decision rather
    * than an omission (`UI_DESIGN.2026-08-23` section 3). Skin, skeleton and
    * lungs ARE the chest: if all three are off there is no chest, so a parent
-   * would be a fourth state with no independent meaning. All three start off —
-   * the chest is a composite rather than a patient, and turning it on changes
-   * what the app IS on first load.
+   * would be a fourth state with no independent meaning.
+   *
+   * All three start ON since 2026-08-23 — what the app IS on first load is a
+   * whole upright chest with a heart in it, which is the thing a transducer is
+   * placed against.
    */
   await expect(page.getByTestId('chest-show')).toHaveCount(0);
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await expect(page.getByTestId(control), control).not.toBeChecked();
+    await expect(page.getByTestId(control), control).toBeChecked();
   }
-  // Fit dims with the three children it would have had a parent for.
-  await expect(page.getByTestId('chest-fit')).toBeDisabled();
+  await expect(page.getByTestId('chest-fit')).toBeEnabled();
 
   const before = {
     structures: await viewer.getAttribute('data-structure-count'),
     drawn: await viewer.getAttribute('data-drawn-structures'),
   };
 
-  await page.getByTestId('chest-skin').check();
-  await expect(page.getByTestId('chest-fit')).toBeEnabled();
-
-  // Showing a chest adds no structures: the list is the pack's, and the pack
-  // has no ribs in it.
+  // A chest adds no structures: the list is the pack's, and the pack has no
+  // ribs in it.
   await expect(viewer).toHaveAttribute('data-structure-count', before.structures ?? '');
   await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
 
   // Each group toggles without disturbing the heart.
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await page.getByTestId(control).check();
+    await page.getByTestId(control).uncheck();
     await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
+    await page.getByTestId(control).check();
+  }
+
+  // Fit dims when there is nothing left to fit — the three children it would
+  // have had a parent for.
+  for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
     await page.getByTestId(control).uncheck();
   }
+  await expect(page.getByTestId('chest-fit')).toBeDisabled();
+  for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
+    await page.getByTestId(control).check();
+  }
+  await expect(page.getByTestId('chest-fit')).toBeEnabled();
 
   /*
    * Transparency is a live control and it is PER LAYER now, in Model settings —
@@ -1956,13 +2028,18 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
    */
   await page.getByTestId('model-settings-toggle').click();
   const skinOpacity = page.getByTestId('body-opacity-skin');
-  // The shipped default is the mean of the control's own groups, from
-  // `GROUP_STYLE`; one press of the stepper is two percentage points.
-  await expect(skinOpacity).toContainText('6%');
+  // The shipped defaults, and one press of the stepper is two points.
+  await expect(skinOpacity).toContainText('5%');
+  await expect(page.getByTestId('body-opacity-skeleton')).toContainText('10%');
+  await expect(page.getByTestId('body-opacity-lungs')).toContainText('10%');
   await page.getByTestId('body-opacity-skin-up').click();
-  await expect(skinOpacity).toContainText('8%');
-  await expect(page.getByTestId('body-opacity-skeleton')).toContainText('25%');
-  await expect(page.getByTestId('body-opacity-lungs')).toContainText('14%');
+  await expect(skinOpacity).toContainText('7%');
+
+  // And `Default` puts every one of them back.
+  await expect(page.getByTestId('model-settings-default')).toBeEnabled();
+  await page.getByTestId('model-settings-default').click();
+  await expect(skinOpacity).toContainText('5%');
+  await expect(page.getByTestId('model-settings-default')).toBeDisabled();
   await page.getByTestId('model-settings-toggle').click();
 
   // Turning every layer off leaves no trace on the heart.
@@ -1975,10 +2052,16 @@ test('an explicit Fit frames the chest, and Reset gives the heart back', async (
   await expect(viewer).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   await expect(viewer).toHaveAttribute('data-chest', 'loaded', { timeout: 30_000 });
 
-  // Showing the chest must NOT reframe on its own. That is the whole reason
-  // Fit is a button: the heart is the subject and stays framed as one.
+  /*
+   * A VIEW is framed on the heart, whatever the chest is doing. `Fit` is the
+   * explicit action that says otherwise, and `Reset view` gives the heart back.
+   *
+   * The one exception is the NEUTRAL presentation, which frames the chest
+   * because it is a picture of one; this test is on a view.
+   */
+  await page.getByTestId('view-chip-b1-apical-four-chamber').click();
+  await page.waitForTimeout(1500);
   const framedOnHeart = await viewer.screenshot();
-  await page.getByTestId('chest-skeleton').check();
   await page.getByTestId('chest-fit').click();
   await page.waitForTimeout(1200);
   const framedOnChest = await viewer.screenshot();

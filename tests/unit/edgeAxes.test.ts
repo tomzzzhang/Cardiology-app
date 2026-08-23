@@ -20,6 +20,7 @@ import {
   movedAlongFan,
   scrubForSweepValue,
   sweepValueForScrub,
+  TRACK_DETENT_FRACTION,
   trackFraction,
   trackValue,
   withinBand,
@@ -108,13 +109,41 @@ describe('aimTrack — no pack authors an aim range, so it never has a band', ()
 });
 
 describe('trackFraction and trackValue are inverses, and both clamp', () => {
-  it('round-trips every position on both kinds of track', () => {
+  it('round-trips every position that is not inside the detent', () => {
     for (const track of [fanTrack(B1), fanTrack(C2), fanTrack(undefined), aimTrack()]) {
-      for (let i = 0; i <= 10; i += 1) {
-        const fraction = i / 10;
+      const saved = trackFraction(track, track.saved);
+      for (let i = 0; i <= 100; i += 1) {
+        const fraction = i / 100;
+        if (Math.abs(fraction - saved) <= TRACK_DETENT_FRACTION) continue;
         expect(trackFraction(track, trackValue(track, fraction))).toBeCloseTo(fraction, 9);
       }
     }
+  });
+
+  /*
+   * The saved pose is the one position on either axis that is a VIEW, and a
+   * pointer cannot reliably hit a one-pixel mark on a 6 px track. A drag that
+   * lands near the green tick takes the tick exactly, so the panel gets its
+   * name back rather than sitting a fraction of a degree off it under a
+   * withdrawn claim.
+   */
+  it('sticks to the saved pose from either side, on every track', () => {
+    for (const track of [fanTrack(B1), fanTrack(C2), fanTrack(undefined), aimTrack()]) {
+      const saved = trackFraction(track, track.saved);
+      for (const offset of [-TRACK_DETENT_FRACTION, -0.005, 0, 0.005, TRACK_DETENT_FRACTION]) {
+        const fraction = Math.min(1, Math.max(0, saved + offset));
+        if (Math.abs(fraction - saved) > TRACK_DETENT_FRACTION) continue;
+        expect(trackValue(track, fraction), `${track.unit} at ${offset}`).toBe(track.saved);
+      }
+    }
+  });
+
+  it('lets go the moment the pointer is past the detent', () => {
+    const track = aimTrack();
+    const saved = trackFraction(track, track.saved);
+    const justOutside = trackValue(track, saved + TRACK_DETENT_FRACTION + 0.01);
+    expect(justOutside).not.toBe(track.saved);
+    expect(Math.abs(justOutside - track.saved)).toBeLessThan(3);
   });
 
   it('refuses to report a position outside the track', () => {

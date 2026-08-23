@@ -118,6 +118,57 @@ export const STANDOFF_STEP_MM = 2;
 export const STANDOFF_LIMIT_MM = 60;
 
 /**
+ * How far the transducer may be pressed INTO the skin, and how far off it.
+ *
+ * **Measured against the SKIN, not against the heart** *(2026-08-23)*. The
+ * bound used to be a clearance band around the heart: 3 mm to 70 mm. On a
+ * heart-only mesh that was the only surface there was. With a registered chest
+ * it is the wrong surface entirely, and it read exactly backwards on screen —
+ * `normal-vhl-heart0102-chambers`'s apical four-chamber stands 72 mm off the
+ * heart, so LIFTING was refused outright while pressing in had twenty-five
+ * clicks of travel that took the aperture through the chest wall and into the
+ * body.
+ *
+ * A transducer presses into skin by a couple of millimetres and no further, and
+ * it comes off the patient freely — at which point it images nothing, which is
+ * a thing to SHOW rather than to prevent. So: two clicks of give inward, and
+ * forty millimetres of air outward, which is enough to make the point and not
+ * enough to lose the probe off the panel.
+ *
+ * The heart's own near stop is unchanged and still applies: nothing may put the
+ * aperture inside the heart, whatever the skin says.
+ */
+export const PRESS_INTO_SKIN_MM = 2 * STANDOFF_STEP_MM;
+export const LIFT_OFF_SKIN_LIMIT_MM = 40;
+
+/**
+ * Whether one press may move the probe from one SIGNED skin depth to another.
+ *
+ * Positive is inside the body, negative is off the patient — see
+ * `signedSkinDepthMm` in the shell for how the sign is recovered from an
+ * unsigned point-to-surface distance.
+ *
+ * Barriers, not a trap, exactly as `standOffStepAllowed` is: a move is allowed
+ * if it lands inside the band, or if it REDUCES how far outside the band the
+ * probe already is. A pose placed from the camera can start well outside both
+ * ends, and from outside a land-inside-only rule refuses every move including
+ * the ones back.
+ */
+export function skinStepAllowed(
+  beforeMm: number | undefined, afterMm: number | undefined,
+): boolean {
+  if (afterMm === undefined || !Number.isFinite(afterMm)) return true;
+  const violation = (mm: number) => {
+    if (mm > PRESS_INTO_SKIN_MM) return mm - PRESS_INTO_SKIN_MM;
+    if (mm < -LIFT_OFF_SKIN_LIMIT_MM) return -LIFT_OFF_SKIN_LIMIT_MM - mm;
+    return 0;
+  };
+  if (violation(afterMm) === 0) return true;
+  if (beforeMm === undefined || !Number.isFinite(beforeMm)) return true;
+  return violation(afterMm) < violation(beforeMm);
+}
+
+/**
  * How close the transducer may come to tissue, and how far it may retreat, in
  * pack units (mm).
  *

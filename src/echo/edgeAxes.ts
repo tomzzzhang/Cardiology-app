@@ -121,9 +121,27 @@ export function trackFraction(track: EdgeTrack, value: number): number {
   return Math.min(1, Math.max(0, (value - track.min) / span));
 }
 
+/**
+ * How close to the saved pose a drag has to land before it takes it exactly.
+ *
+ * A DETENT, as a fraction of the whole track. The saved pose is the one
+ * position on either axis that is a VIEW, and a pointer cannot reliably hit a
+ * one-pixel mark on a 6 px track — so a drag that lands within about three
+ * pixels of the green tick gets the tick, and the panel gets its name back
+ * instead of sitting 0.3 degrees off it under a withdrawn claim.
+ *
+ * Two and a half per cent of a 500 px fan track is 12 px, which is generous
+ * enough to feel like a magnet and far too small to be reachable by accident
+ * from a position anybody chose on purpose.
+ */
+export const TRACK_DETENT_FRACTION = 0.025;
+
 /** The inverse, for a pointer landing somewhere along the track. */
 export function trackValue(track: EdgeTrack, fraction: number): number {
-  return track.min + (track.max - track.min) * Math.min(1, Math.max(0, fraction));
+  const clamped = Math.min(1, Math.max(0, fraction));
+  const saved = trackFraction(track, track.saved);
+  if (Math.abs(clamped - saved) <= TRACK_DETENT_FRACTION) return track.saved;
+  return track.min + (track.max - track.min) * clamped;
 }
 
 /** Whether a fan value is inside the authored band, and so still the saved view. */

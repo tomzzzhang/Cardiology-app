@@ -48,6 +48,7 @@ import { describePack, resolveTuning } from './acoustics.ts';
 import { DEPTH_MARKER_INTERVAL_MM, echoDepthMarkers } from './depthMarkers.ts';
 import { DEFAULT_POLAR, EchoRenderer, EchoRendererError, fetchVolume } from './EchoRenderer.ts';
 import { frameAt, imagingFrame, withApexFlip } from './probeFrame.ts';
+import { ECHO_STAGE_ASPECT } from './depthMarkers.ts';
 import { trackFraction, trackValue, type EdgeTrack } from './edgeAxes.ts';
 import { PROBE_HEADS, type ProbeHead } from './probeHeads.ts';
 
@@ -113,6 +114,26 @@ interface EchoPanelProps {
   probe?: ProbeControls | null;
   /** The Gain tier's multiplier over the pack's authored `echo_tuning.gain`. */
   gainScale?: number;
+  /**
+   * Whether a view is on screen at all.
+   *
+   * False is the neutral full-heart presentation, and the panel STAYS — blank,
+   * captioned, with its shelf dimmed. It used to be unmounted, which made the
+   * stage jump from two columns to one and back on every visit to the neutral
+   * state; a panel that is there and empty is a panel you can see is empty.
+   */
+  active?: boolean;
+  /**
+   * The transducer is off the patient by more than the contact tolerance.
+   *
+   * **Ultrasound does not cross an air gap**, so this panel goes black and says
+   * so rather than rendering the plane the volume would have produced. That is
+   * the same standing rule `scripts/check-probe-on-skin.ts` gates a pack's
+   * views by, applied to what is drawn instead of to what is stored: a probe
+   * that is not on the patient images nothing, and an image is exactly what a
+   * reader would take this for.
+   */
+  offSkinMm?: number | null;
 }
 
 /**
@@ -315,11 +336,21 @@ export default function EchoPanel({
   pack, volumeUrl, viewIndex = 0, scrub, freePose = null, offTrack = false,
   transitioning = false, transitionOpacity = 1, workingView = null,
   apexFlipped = false, onApexFlip, probe = null, gainScale = 1,
+  active = true, offSkinMm = null,
 }: EchoPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<EchoRenderer | null>(null);
   const drawRef = useRef<() => void>(() => {});
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
+  /*
+   * The canvas's own aspect, measured.
+   *
+   * The depth dots are placed by the same polar-to-Cartesian relationship the
+   * display shader uses, and that relationship takes the output aspect. The
+   * stage was fixed at 4:3 when the dots were written and is `flex-grow` now,
+   * so a constant put them well inside the fan's real edge.
+   */
+  const [aspect, setAspect] = useState(ECHO_STAGE_ASPECT);
   const hold = useHold();
 
   const view = pack.views[viewIndex];
@@ -351,14 +382,14 @@ export default function EchoPanel({
     )
     : null, [apexFlipped, freePose, scrub, view]);
   const depthMarkers = useMemo(
-    () => displayedFrame ? echoDepthMarkers(displayedFrame) : [],
-    [displayedFrame],
+    () => displayedFrame ? echoDepthMarkers(displayedFrame, aspect) : [],
+    [aspect, displayedFrame],
   );
 
   // Set up the renderer and upload the volume once per pack.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !view) return;
+    if (!canvas || !view || !active) return;
 
     const controller = new AbortController();
     let renderer: EchoRenderer | null = null;
@@ -398,7 +429,7 @@ export default function EchoPanel({
       rendererRef.current?.dispose();
       rendererRef.current = null;
     };
-  }, [descriptor, volumeUrl, view]);
+  }, [active, descriptor, volumeUrl, view]);
 
   /** Redraw for the latest pose without rebuilding the size observer. */
   useEffect(() => {
@@ -416,7 +447,15 @@ export default function EchoPanel({
         canvas.width = width;
         canvas.height = height;
       }
-      renderer.render(displayedFrame, tuning);
+      setAspect(width / Math.max(height, 1));
+      /*
+       * OFF THE PATIENT: nothing is drawn. Ultrasound does not cross an air
+       * gap, so the volume's answer for this plane is not an image of anything
+       * and rendering it would be the panel's one forbidden move dressed as a
+       * different one.
+       */
+      if (offSkinMm !== null) renderer.clear();
+      else renderer.render(displayedFrame, tuning);
       canvas.dataset.echoFrame = String(Number(canvas.dataset.echoFrame ?? '0') + 1);
     };
 
@@ -425,7 +464,7 @@ export default function EchoPanel({
     return () => {
       if (drawRef.current === draw) drawRef.current = () => {};
     };
-  }, [displayedFrame, status, tuning, view]);
+  }, [displayedFrame, offSkinMm, status, tuning, view]);
 
   /*
    * The resize half is not optional: the canvas is laid out by CSS, so at first
@@ -440,33 +479,46 @@ export default function EchoPanel({
     return () => observer.disconnect();
   }, [view]);
 
-  if (!view) return null;
+  /*
+   * THE NEUTRAL STATE, and the panel stays for it.
+   *
+   * No view is on screen — the full-heart presentation — so there is no plane
+   * and no image. The panel keeps its place, its caption says what it is, and
+   * its shelf dims. Unmounting it made the stage jump from two columns to one
+   * and back on every visit to a state the app opens in.
+   */
+  const blank = !active || view === undefined;
 
-  const echoTitle = showTransition
+  const echoTitle = blank ? 'No view — choose one on the band' : showTransition
     ? 'Transition — not a saved view'
     : shownWorkingView
       ? `${shownWorkingView.label} — authoring working view`
-      : offTrack ? 'Free plane — not a saved view' : view.name;
+      : offTrack ? 'Free plane — not a saved view' : view!.name;
   /*
    * What the panel is CLAIMING, beside the name and in the same breath. Green
    * while the image is the pack's own view; amber the moment it is not.
    */
-  const claim = showTransition
-    ? 'unauthored intermediate plane'
-    : offTrack
-      ? 'moved — no longer the saved view'
-      : shownWorkingView
-        ? shownWorkingView.source === 'local' ? 'local working definition' : 'from the pack'
-        : view.provenance.vetted.status === 'vetted' ? 'vetted' : 'from the pack — draft';
+  const claim = blank
+    ? 'nothing to image'
+    : offSkinMm !== null
+      ? 'off the patient — images nothing'
+      : showTransition
+        ? 'unauthored intermediate plane'
+        : offTrack
+          ? 'moved — no longer the saved view'
+          : shownWorkingView
+            ? shownWorkingView.source === 'local' ? 'local working definition' : 'from the pack'
+            : view!.provenance.vetted.status === 'vetted' ? 'vetted' : 'from the pack — draft';
 
-  const hasDepthScale = status.kind === 'ready' && displayedFrame && depthMarkers.length > 0;
+  const hasDepthScale = !blank && offSkinMm === null
+    && status.kind === 'ready' && displayedFrame && depthMarkers.length > 0;
   const echoImageLabel = showTransition
     ? 'Simulated echocardiogram, unauthored transition between saved views'
     : shownWorkingView
       ? `Simulated echocardiogram, ${shownWorkingView.label}, authoring working view`
       : offTrack
         ? 'Simulated echocardiogram, free plane, not a saved view'
-        : `Simulated echocardiogram, ${view.name}`;
+        : `Simulated echocardiogram, ${view!.name}`;
   const echoAriaLabel = hasDepthScale
     ? `${echoImageLabel}. Depth scale: one dot per centimetre; full depth ${(displayedFrame.depthMm / 10).toFixed(1)} centimetres.`
     : echoImageLabel;
@@ -474,7 +526,7 @@ export default function EchoPanel({
   const apexOnPackDefault = !apexFlipped;
   /* The sector width on screen, for the row that has to say no head matches it. */
   const currentSectorDeg = Math.round(
-    (freePose ?? view.probe).fan.angle_deg,
+    (freePose ?? view?.probe)?.fan.angle_deg ?? 0,
   );
 
   return (
@@ -492,7 +544,9 @@ export default function EchoPanel({
             is a fixed 32 px and truncates by design. */}
         <strong data-testid="echo-view-name" title={echoTitle}>{echoTitle}</strong>
         <span
-          className={offTrack || showTransition ? 'panel-head__claim panel-head__claim--warn' : 'panel-head__claim panel-head__claim--good'}
+          className={offTrack || showTransition || offSkinMm !== null || blank
+            ? 'panel-head__claim panel-head__claim--warn'
+            : 'panel-head__claim panel-head__claim--good'}
           data-testid="echo-claim"
         >
           {claim}
@@ -510,17 +564,44 @@ export default function EchoPanel({
       </header>
 
       <div className="echo__stage">
-        <canvas
-          ref={canvasRef}
-          className="echo__canvas"
-          style={{ opacity: shownOpacity }}
-          data-testid="echo-canvas"
-          {...(AUTHORING_ENABLED
-            ? { 'data-transition-opacity': shownOpacity.toFixed(3) }
-            : {})}
-          role="img"
-          aria-label={echoAriaLabel}
-        />
+        {!blank && (
+          <canvas
+            ref={canvasRef}
+            className="echo__canvas"
+            style={{ opacity: shownOpacity }}
+            data-testid="echo-canvas"
+            {...(AUTHORING_ENABLED
+              ? { 'data-transition-opacity': shownOpacity.toFixed(3) }
+              : {})}
+            role="img"
+            aria-label={echoAriaLabel}
+          />
+        )}
+
+        {blank && (
+          <p className="echo__message echo__message--quiet" data-testid="echo-no-view">
+            No view on screen. Choose one on the band above, and the plane it saved is what
+            renders here.
+          </p>
+        )}
+
+        {/*
+          * OFF THE PATIENT. The canvas is cleared rather than rendered, and the
+          * reason is over it: ultrasound does not cross an air gap, so there is
+          * no image and a dark plausible-looking one would be worse than none.
+          */}
+        {!blank && offSkinMm !== null && (
+          <p
+            className="echo__message echo__off-skin"
+            data-testid="echo-off-skin"
+            data-off-skin-mm={offSkinMm.toFixed(2)}
+          >
+            <strong>Off the patient.</strong>
+            {' '}
+            The transducer is {offSkinMm.toFixed(1)} mm from the skin. Ultrasound does not cross
+            an air gap, so this pose images nothing. Press it back down, or Recenter.
+          </p>
+        )}
         {hasDepthScale && (
           <div
             className="echo__depth-markers"
@@ -581,7 +662,7 @@ export default function EchoPanel({
           * preference the pack knows about.
           */}
         {onApexFlip && (
-          <div className="apex" data-testid="apex-switch">
+          <div className="apex" data-testid="apex-switch" data-off={blank ? 'yes' : 'no'}>
             <span className={apexOnPackDefault ? 'gut apex__label' : 'gut apex__label apex__label--warn'}>
               Apex
             </span>
@@ -593,7 +674,7 @@ export default function EchoPanel({
               className="apex__track"
               data-position={apexFlipped ? 'up' : 'down'}
               onClick={() => onApexFlip(!apexFlipped)}
-              disabled={showTransition}
+              disabled={showTransition || blank}
               data-hint={apexOnPackDefault
                 ? 'Apex where the pack authored it. Press to show it the other way up.'
                 : 'Apex flipped from the pack’s own convention. Press to put it back.'}
@@ -693,7 +774,9 @@ export default function EchoPanel({
               </button>
             </>
           ) : (
-            <span className="val">no probe on this pack</span>
+            <span className="val">
+              {blank ? 'no view on screen' : 'no probe on this pack'}
+            </span>
           )}
         </div>
 

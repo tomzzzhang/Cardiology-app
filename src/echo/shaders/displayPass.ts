@@ -54,7 +54,20 @@ void main() {
   float radius = length(fromApex);
   float angle = atan(fromApex.x, fromApex.y);
 
-  if (abs(angle) > uHalfAngle || radius > 2.0 || radius < 0.02) {
+  /*
+   * THE DEAD ZONE at the sector's own vertex, drawn black.
+   *
+   * A DISPLAY convention, not a physical claim. A real transducer has a near
+   * field it cannot resolve and a machine paints it out; here the reason is the
+   * one the owner gave — the sector reads better with a small blank at its
+   * apex than with scanlines converging to a point, where a handful of pixels
+   * carry the whole angular span and every one of them is the same sample.
+   *
+   * 0.06 of the radius-2 field is 3% of the sector's depth: about 6 mm on a
+   * 20 cm view. It replaces a 0.02 guard that existed only to keep the
+   * arctangent away from its own singularity, and it still does that.
+   */
+  if (abs(angle) > uHalfAngle || radius > 2.0 || radius < 0.06) {
     outColour = vec4(0.0, 0.0, 0.0, 1.0);
     return;
   }

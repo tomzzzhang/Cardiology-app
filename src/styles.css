@@ -651,6 +651,26 @@ body {
   font-size: 0.85rem;
 }
 
+/* No view on screen. A statement about the state, not a failure. */
+.echo__message--quiet {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-wrap: pretty;
+}
+
+/* OFF THE PATIENT. Amber rather than red: placing a probe means passing through
+   poses that are not yet right, and this is a statement of fact about one. */
+.echo__off-skin {
+  color: var(--warn);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.echo__off-skin strong {
+  color: #f0dcb4;
+}
+
 /* Physical calibration, kept separate from the simulated tissue raster. */
 .echo__depth-markers {
   position: absolute;
@@ -669,7 +689,8 @@ body {
 }
 
 /*
- * AUTHORING ONLY: the transducer is not standing on the patient.
+ * AUTHORING ONLY: the transducer is not standing on the patient, said on the
+ * ANATOMY panel as well — that is where you can see the gap.
  *
  * Over the viewport rather than under the controls, because the thing it
  * contradicts — a confident-looking sector with an echo beside it — is in the
@@ -871,6 +892,12 @@ body {
    panel is off the pack's authored `display.vertex`.
    -------------------------------------------------------------------------- */
 
+/* Nothing to flip on a blank panel: the switch keeps its place and dims, the
+   same rule every other conditional control on this screen follows. */
+.apex[data-off='yes'] {
+  opacity: 0.3;
+}
+
 .apex {
   position: absolute;
   right: 6px;
@@ -1007,6 +1034,24 @@ body {
   border-radius: 0.6rem;
   background: var(--surface);
   overflow: hidden;
+}
+
+/* The title, and the one control that belongs to the whole strip rather than
+   to any group inside it. */
+.strip__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-end: var(--panel-inset);
+}
+
+/* The toggle is as wide as its own words, so `Default` sits BESIDE the title
+   rather than across the strip from it. The space to its right is dead, which
+   is correct: it belongs to neither. */
+.strip__head .strip__toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
 }
 
 .strip__toggle {

@@ -15,6 +15,7 @@
 import type { ChestControl } from '../viewer/chestContext.ts';
 import {
   LIGHTING_PRESETS,
+  defaultModelSettings,
   type CutFace,
   type LightingPreset,
   type ModelSettings,
@@ -26,6 +27,8 @@ export interface ModelSettingsProps {
   onToggle: () => void;
   settings: ModelSettings;
   onChange: (next: ModelSettings) => void;
+  /** Put every one of them back to what the app ships. */
+  onReset: () => void;
   /** No chest is bound to this pack, so its opacities have nothing to act on. */
   bodyAvailable: boolean;
   /** Explore has no beam, so the beam dim has nothing to dim. */
@@ -136,25 +139,54 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 const twoPlaces = (value: number) => value.toFixed(2);
 
 export default function ModelSettingsStrip({
-  open, onToggle, settings, onChange, bodyAvailable, beamAvailable,
+  open, onToggle, settings, onChange, onReset, bodyAvailable, beamAvailable,
 }: ModelSettingsProps) {
   const patch = (next: Partial<ModelSettings>) => onChange({ ...settings, ...next });
+  /*
+   * Whether anything has been moved, so `Default` says whether it would do
+   * something. Compared by VALUE against a fresh set of defaults rather than
+   * tracked by a flag: a flag is a second copy of the same fact and can be
+   * wrong, and this comparison cannot.
+   */
+  const atDefaults = JSON.stringify(settings) === JSON.stringify(defaultModelSettings());
 
   return (
     <section className="strip" data-testid="model-settings" data-open={open ? 'yes' : 'no'}>
-      <button
-        type="button"
-        className="strip__toggle"
-        onClick={onToggle}
-        aria-expanded={open}
-        data-hint="What the models are made of: colour, opacity, lighting, beam dim."
-        title="Properties of the models themselves — not the camera, and not what is shown."
-        data-testid="model-settings-toggle"
-      >
-        <span className="strip__caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
-        <span className="gut">Model settings</span>
-        {!open && <span className="val strip__summary">heart, body, lighting, beam</span>}
-      </button>
+      <div className="strip__head">
+        <button
+          type="button"
+          className="strip__toggle"
+          onClick={onToggle}
+          aria-expanded={open}
+          data-hint="What the models are made of: colour, opacity, lighting, beam dim."
+          title="Properties of the models themselves — not the camera, and not what is shown."
+          data-testid="model-settings-toggle"
+        >
+          <span className="strip__caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <span className="gut">More settings</span>
+          {!open && <span className="val strip__summary">heart, body, lighting, beam</span>}
+        </button>
+
+        {/*
+          * BACK TO WHAT THE APP SHIPS, beside the title rather than inside the
+          * panel: every group has its own controls and none of them owns this
+          * one. Disabled when nothing has moved, so it says whether it would do
+          * anything before it is pressed.
+          */}
+        <button
+          type="button"
+          className="chip chip--small"
+          onClick={onReset}
+          disabled={atDefaults}
+          data-hint="Put every one of these back to what the app ships."
+          title={atDefaults
+            ? 'Every setting here is already what the app ships.'
+            : 'Put heart, body, lighting and beam dim back to what the app ships.'}
+          data-testid="model-settings-default"
+        >
+          Default
+        </button>
+      </div>
 
       {open && (
         <div className="settings">
@@ -260,7 +292,7 @@ export default function ModelSettingsStrip({
             <div className="gut settings__title">Beam dim</div>
             {!beamAvailable && (
               <p className="settings__note" data-testid="beam-dim-unavailable">
-                Explore has no probe, so there is no beam and nothing outside it to dim.
+                No probe on screen, so there is no beam and nothing outside one to dim.
               </p>
             )}
             <Step

@@ -208,6 +208,23 @@ export class EchoRenderer {
     return this.targets;
   }
 
+  /**
+   * Paint the canvas black, drawing no image at all.
+   *
+   * For the one state where there is nothing honest to render: the transducer
+   * is off the patient, and ultrasound does not cross an air gap. Clearing is
+   * not the same as rendering a dark frame — nothing is sampled, so there is no
+   * plane being shown under any label.
+   */
+  clear(): void {
+    if (this.disposed) throw new EchoRendererError('renderer has been disposed');
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
   /** Render one frame for `frame` into the canvas. */
   render(frame: ImagingFrame, tuning: EchoTuning): void {
     if (this.disposed) throw new EchoRendererError('renderer has been disposed');
