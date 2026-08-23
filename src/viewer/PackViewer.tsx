@@ -59,9 +59,9 @@ import {
   glideStep,
   orbitPose,
   orientationFromYawPitch,
-  orientationLooking,
   shortestTarget,
 } from './orbit.ts';
+import { frameDistance, neutralOrientation } from './neutralPresentation.ts';
 import {
   alignedToPlane,
   cameraFacingFlip,
@@ -863,38 +863,16 @@ export default function PackViewer({
     const REST = orientationFromYawPitch(0.9, 0.35);
 
     /**
-     * The view direction the NEUTRAL presentation rests at: the patient, from
-     * the front and a little to their left.
-     *
-     * *(Owner decision, 2026-08-23: the app opens on an upright chest.)* The
-     * body frame is `+X` patient-left, `+Y` posterior, `+Z` superior, so a
-     * camera looking POSTERIORLY is a camera in front of the patient. Dead-on
-     * frontal is flat through three translucent shells, so it is turned twenty
-     * degrees toward the patient's left and lifted a little — which is also
-     * roughly where a hand stands.
-     *
-     * **It is the rest pose for EVERY pack, not only the two with a chest**
-     * *(owner decision, 2026-08-23)*. Eight of the ten bind no `body-context`,
-     * so for those `modelToBody` is the identity and this is the MODEL's own
-     * `+Y` rather than a measured posterior — a presentation default and not an
-     * anatomical claim. That is exactly the footing `Level` already stands on:
-     * `lockAxis` is scene `+Z` whether or not a registration says it is
-     * superior, and `Level` is on by default. One assumption, made once, rather
-     * than a default screen that only two packs get.
-     */
-    const NEUTRAL_FORWARD = new THREE.Vector3(-0.36, 1, -0.1).normalize();
-
-    /**
      * Where the camera rests, which depends on WHAT IS ON SCREEN rather than on
      * which pack it is.
      *
-     * A view rests where it always has: framed on the heart and its probe. The
-     * neutral presentation rests facing the model from the front, chest or no
-     * chest — the chest is what makes that reading obvious, and it is not what
-     * makes it the default.
+     * A view rests where it always has: framed on the heart and its probe. With
+     * no view the rest is THE NEUTRAL PRESENTATION, and its definition lives in
+     * `neutralPresentation.ts` — one place, read both by the screen the app
+     * opens on and by `Reset view`, so the two cannot come to disagree.
      */
     const restOrientation = () => (
-      imagingViewActive ? REST : orientationLooking(NEUTRAL_FORWARD, lockAxis)
+      imagingViewActive ? REST : neutralOrientation(lockAxis)
     );
 
     let orientation = REST.clone();
@@ -1178,7 +1156,7 @@ export default function PackViewer({
        */
       if (!imagingViewActive && chest !== null && chestShown) {
         const chestRadius = chest.radiusAbout(pivot);
-        if (chestRadius > 0) return (chestRadius / Math.sin((camera.fov * Math.PI) / 360)) * 0.85;
+        if (chestRadius > 0) return frameDistance(chestRadius, camera.fov);
       }
       // No chest to frame, so the model is what there is — which is what the
       // lines below already compute.
@@ -2504,7 +2482,7 @@ export default function PackViewer({
         // still returns to the heart's framing exactly.
         const chestRadius = chest.radiusAbout(pivot);
         if (chestRadius <= 0) return;
-        radius = chestRadius / Math.sin((camera.fov * Math.PI) / 360) * 0.85;
+        radius = frameDistance(chestRadius, camera.fov);
         applyCamera();
         schedule();
       },
