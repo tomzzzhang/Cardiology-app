@@ -121,7 +121,16 @@ export interface ChestContext {
   readonly hasSkinSurface: boolean;
   setVisible(on: boolean): void;
   setGroupVisible(control: ChestControl, on: boolean): void;
-  setSkinOpacity(opacity: number): void;
+  /**
+   * How solid one control's groups are drawn, 0 to 1.
+   *
+   * Per CONTROL rather than per group. `GROUP_STYLE` tunes ribs, sternum, spine
+   * and shoulder separately and within four percentage points of each other,
+   * which is not a difference anybody can see at a quarter opaque; one number
+   * per control is a number a person can hold in their head. Only the skin had
+   * a control before, and only because it is the shell you look through.
+   */
+  setGroupOpacity(control: ChestControl, opacity: number): void;
   readonly groups: readonly ContextGroup[];
   dispose(): void;
 }
@@ -264,9 +273,12 @@ export async function loadChestContext(url: string): Promise<ChestContext> {
     setGroupVisible(control, on) {
       for (const group of GROUP_CONTROLS[control]) setGroup(group, on);
     },
-    setSkinOpacity(opacity) {
-      for (const mesh of meshes.get('skin') ?? []) {
-        (mesh.material as THREE.MeshStandardMaterial).opacity = opacity;
+    setGroupOpacity(control, opacity) {
+      const clamped = Math.min(1, Math.max(0, opacity));
+      for (const group of GROUP_CONTROLS[control]) {
+        for (const mesh of meshes.get(group) ?? []) {
+          (mesh.material as THREE.MeshStandardMaterial).opacity = clamped;
+        }
       }
     },
     dispose() {

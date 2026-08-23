@@ -45,10 +45,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ProbePose } from '../schema/packV0.ts';
 import { anchoredPose, defaultTemplate, type AnchorReport, type ViewAnchor } from './anchor.ts';
 import {
-  MAX_CUSTOM_SLOTS, mergeSlots, nextCustomSlotId, restoredPose, standardSlotId,
+  MAX_CUSTOM_SLOTS, mergeSlots, nextCustomSlotId, restoredPose,
   type SavedSlot, type Slot, type SlotSeed,
 } from './slots.ts';
-import { deleteSlot, loadSlots, saveSlot } from './slotStore.ts';
+import { deleteSlot, saveSlot } from './slotStore.ts';
 import { buildExport, exportFileName, readExport } from './exportFile.ts';
 
 export interface AuthoringControlsProps {
@@ -60,15 +60,28 @@ export interface AuthoringControlsProps {
   template?: Pick<ProbePose, 'fan' | 'display'>;
   standoffOverrideMm?: number;
   /**
-   * The `view_id` a `?view=` link put on screen, if one did.
+   * WHICH VIEW is being worked on — owned by the shell, not by this panel.
    *
-   * The selector starts on it rather than on `None — full heart`, because the
-   * deep link has already chosen. It is not applied: the pose the link opened
-   * is the pack's own, locked to its own sweep, and calling `selectView` here
-   * would replace that with an identical free pose and withdraw the view's
-   * name for no reason.
+   * `authoring-slot`, the twenty-one-item droplist that used to live at the top
+   * of this component, is replaced by the view band above the stage
+   * (`UI_DESIGN.2026-08-23` section 7). The band is the selector now, so the
+   * selection is a prop and every control below acts on whatever it names.
    */
-  deepLinkViewId?: string;
+  activeSlotId: string;
+  /** Applying a stored view is the band's job; this reports a slot the panel created. */
+  onActiveSlotIdChange: (slotId: string) => void;
+  /**
+   * What the browser-local store holds for this pack, READ BY THE SHELL.
+   *
+   * The store used to be read here and the merge published upward, which put
+   * the view band's contents behind this panel being mounted — and the panel
+   * lives in a strip that is collapsed by default, so the band came up saying
+   * every canon view was unplaced on a pack that has twelve of them. The shell
+   * reads the store and merges; this panel writes to it and asks for a reread.
+   */
+  saved: readonly SavedSlot[];
+  /** Called after every write, so the shell's copy and the store agree. */
+  onStoreChanged: () => void;
   readAnchor: () => ViewAnchor | null;
   /** The pose on screen right now — what "Save centre" would store. */
   currentPose: ProbePose | null;
@@ -84,8 +97,6 @@ export interface AuthoringControlsProps {
   onShowFullHeart: () => void;
   /** Replace only the working pose; camera-derived placement must leave the camera alone. */
   onPose: (pose: ProbePose) => void;
-  /** The selected view's pose, so the pad's centre can recall it. */
-  onActiveSlotPose: (pose: ProbePose | null, view: AuthoringViewIdentity | null) => void;
 }
 
 /** The truthful label/source carried with a pose while it is on screen. */
@@ -102,13 +113,13 @@ const identityOf = (slot: Slot): AuthoringViewIdentity => ({
 });
 
 export default function AuthoringControls({
-  packId, packVersion, packSchemaVersion, seeds, template, standoffOverrideMm, deepLinkViewId,
+  packId, packVersion, packSchemaVersion, seeds, template, standoffOverrideMm,
+  activeSlotId, onActiveSlotIdChange, saved, onStoreChanged,
   readAnchor, currentPose, transitioning = false, ready = true,
   onPreventAutoRotationChange,
-  onActivatePose, onShowFullHeart, onPose, onActiveSlotPose,
+  onActivatePose, onShowFullHeart, onPose,
 }: AuthoringControlsProps) {
-  const [saved, setSaved] = useState<SavedSlot[]>([]);
-  const [activeSlotId, setActiveSlotId] = useState('');
+  const setActiveSlotId = onActiveSlotIdChange;
   const [report, setReport] = useState<AnchorReport | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -130,22 +141,15 @@ export default function AuthoringControls({
 
   /* --- the store -------------------------------------------------------- */
 
-  const refresh = useCallback(async () => {
-    try {
-      setSaved(await loadSlots(packId));
-    } catch (error) {
-      fail(error);
-    }
-  }, [packId, fail]);
+  /** Every write ends here, so the shell's copy and the store cannot drift. */
+  const refresh = useCallback(async () => { onStoreChanged(); }, [onStoreChanged]);
 
   useEffect(() => {
-    void refresh();
-    setActiveSlotId(deepLinkViewId === undefined ? '' : standardSlotId(deepLinkViewId));
     setConfirming(null);
     setReport(null);
     setProblem(null);
     setNotice(null);
-  }, [packId, refresh, seeds, deepLinkViewId]);
+  }, [packId, seeds]);
 
   useEffect(() => {
     setPreventAutoRotation(false);
@@ -156,19 +160,6 @@ export default function AuthoringControls({
   useEffect(() => {
     if (transitioning) setConfirming(null);
   }, [transitioning]);
-
-  const activePose = active?.pose ?? null;
-  const activeIdentity = activePose && active ? identityOf(active) : null;
-  const activeIdentityLabel = activeIdentity?.label ?? '';
-  const activeIdentitySource = activeIdentity?.source ?? '';
-  useEffect(() => {
-    onActiveSlotPose(
-      activePose,
-      activeIdentityLabel === ''
-        ? null
-        : { label: activeIdentityLabel, source: activeIdentitySource as 'pack' | 'local' },
-    );
-  }, [activePose, activeIdentityLabel, activeIdentitySource, onActiveSlotPose]);
 
   /* --- place ------------------------------------------------------------ */
 
@@ -217,30 +208,15 @@ export default function AuthoringControls({
     onActivatePose(pose, identity);
   };
 
-  /**
-   * Choosing a populated view applies it immediately.
+  /*
+   * CHOOSING a view is the band's, and applying it is the shell's.
    *
-   * This belongs in the change event, not an effect: refreshing storage,
-   * renaming a row, or resetting for a new pack must not unexpectedly move the
-   * probe or camera. None clears the applied imaging view. Empty rows still
-   * become the active authoring target, but also show the full heart so the
-   * selector never claims one view while another view remains on screen.
+   * The droplist used to do both here, in its change event rather than an
+   * effect, so that refreshing storage or renaming a row could not
+   * unexpectedly move the probe. That rule survives the move: the shell applies
+   * a view only from a chip press, and nothing in this component moves the
+   * probe except the two buttons that say they do.
    */
-  const selectView = (slotId: string) => {
-    const target = slots.find((slot) => slot.slotId === slotId) ?? null;
-    const pose = target ? restoredPose(target) : null;
-
-    setActiveSlotId(slotId);
-    setConfirming(null);
-    setRenaming(null);
-    setProblem(null);
-    setReport(null);
-    const identity = target && pose ? identityOf(target) : null;
-    setNotice(identity ? `Selected ${identity.label}.` : null);
-
-    if (pose && identity) onActivatePose(pose, identity);
-    else onShowFullHeart();
-  };
 
   /* --- store ------------------------------------------------------------ */
 
@@ -400,15 +376,6 @@ export default function AuthoringControls({
   /* --- render ----------------------------------------------------------- */
 
   const canSave = !transitioning && currentPose !== null && active !== null;
-  const canon = slots.filter((slot) => slot.kind === 'canon');
-  const extra = slots.filter((slot) => slot.kind === 'extra');
-  const working = slots.filter((slot) => slot.kind === 'custom');
-  const orphans = slots.filter((slot) => slot.kind === 'orphan');
-
-  const optionLabel = (slot: Slot) => {
-    if (slot.pose === null) return `${slot.label} — empty`;
-    return slot.label;
-  };
 
   const state = active === null
     ? 'Full heart. No view selected.'
@@ -429,73 +396,17 @@ export default function AuthoringControls({
       data-pack={packId}
       data-prevent-auto-rotation={preventAutoRotation ? 'true' : 'false'}
     >
-      <p className="authoring__title">
-        Authoring
-        <span
-          className="authoring__badge"
-          title={
-            'Authoring mode is a build flag. It is off in every published build, and nothing '
-            + 'here writes to the pack.'
-          }
-        >
-          flag
-        </span>
+      {/*
+        * WHICH VIEW is no longer asked here. The band above the stage is the
+        * selector (`UI_DESIGN.2026-08-23` section 7), so this line only STATES
+        * what the band has chosen and what state it is in — from the pack,
+        * stored locally, overridden, orphaned, or still empty.
+        */}
+      <p className="authoring__state" data-testid="authoring-slot-state">
+        <span className="authoring__label">Editing</span>
+        <strong>{active?.label ?? 'nothing — choose a view on the band'}</strong>
+        <span>{state}</span>
       </p>
-
-      {/* 1. WHICH VIEW. The subject of everything below. */}
-      <div className="authoring__row">
-        <span className="authoring__label">View</span>
-        <select
-          className="authoring__select"
-          value={active?.slotId ?? ''}
-          onChange={(event) => selectView(event.target.value)}
-          disabled={!ready}
-          data-hint="Choose a saved view to apply it, or an empty view to place next."
-          data-testid="authoring-slot"
-        >
-          <option value="">None — full heart</option>
-          {/*
-            * The current draft starter list, whether or not this pack has
-            * authored any of it. It is a convenience, not a required-content
-            * list; working views below remain arbitrary.
-            */}
-          {canon.length > 0 && (
-            <optgroup label="Draft starter views">
-              {canon.map((slot) => (
-                <option key={slot.slotId} value={slot.slotId}>{optionLabel(slot)}</option>
-              ))}
-            </optgroup>
-          )}
-          {extra.length > 0 && (
-            <optgroup label="In this pack, outside the canon">
-              {extra.map((slot) => (
-                <option key={slot.slotId} value={slot.slotId}>{optionLabel(slot)}</option>
-              ))}
-            </optgroup>
-          )}
-          {working.length > 0 && (
-            <optgroup label="Working views (yours)">
-              {working.map((slot) => (
-                <option key={slot.slotId} value={slot.slotId}>{optionLabel(slot)}</option>
-              ))}
-            </optgroup>
-          )}
-          {/*
-            * Stored under an id nothing here matches any more. Shown rather
-            * than dropped: they are counted in the total and they go into the
-            * export, so a row that showed nowhere would be a pose leaving in a
-            * file that no screen ever admitted to holding.
-            */}
-          {orphans.length > 0 && (
-            <optgroup label="Stored under a name this build no longer uses">
-              {orphans.map((slot) => (
-                <option key={slot.slotId} value={slot.slotId}>{optionLabel(slot)}</option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <span className="authoring__state" data-testid="authoring-slot-state">{state}</span>
-      </div>
 
       {/* Presentation only: the stored pose still moves; the anatomy camera does not. */}
       <div className="authoring__row">

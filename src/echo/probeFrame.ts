@@ -173,8 +173,28 @@ export function samplePoint(frame: ImagingFrame, u: number, rMm: number): Vec3 {
  */
 export function poseAt(probe: ProbePose, sweep: Sweep, t: number): ProbePose {
   const clamped = Math.min(1, Math.max(0, t));
-  const value = sweep.range.from + (sweep.range.to - sweep.range.from) * clamped;
+  return poseAtSweepValue(
+    probe, sweep, sweep.range.from + (sweep.range.to - sweep.range.from) * clamped,
+  );
+}
 
+/**
+ * The same rigid motion, driven by the sweep's OWN value rather than by `t`,
+ * and deliberately UNCLAMPED.
+ *
+ * `poseAt` is the gate: a locked probe may only ever be `poseAt(probe, sweep, t)`
+ * for `t` in [0, 1], and the clamp is what enforces it. This is the other side
+ * of the same arithmetic, for the one place that legitimately needs to go
+ * past the authored ends — the fan edge slider, whose travel continues beyond
+ * the authored band because a real hand is not stopped there.
+ *
+ * A pose it returns from outside `[from, to]` is NOT on the saved track and
+ * nothing here pretends otherwise: it is handed to the caller as a free pose,
+ * and `sweepPositionOf` will decline to place it. Keeping one implementation
+ * means the extension is the same motion the sweep performs and not a second
+ * one that resembles it.
+ */
+export function poseAtSweepValue(probe: ProbePose, sweep: Sweep, value: number): ProbePose {
   if (sweep.mode === 'translate') {
     const offset = scale(normalize(sweep.axis.direction as Vec3), value);
     return { ...probe, origin: add(probe.origin as Vec3, offset) };

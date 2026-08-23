@@ -1,23 +1,45 @@
 /**
- * The echo panel — the wave 1b surface.
+ * The echo panel — the image, and every axis that changes it.
  *
- * Renders the simulated echo for a pack's selected view, and scrubs its sweep.
- * The scrub control here is the minimum needed to drive a sweep end to end; the
- * real view-family rail and scrubber are wave 1d
- * (`contracts/view-rail-sweep-scrubber.md`), and this is not a stand-in for
- * their interaction design.
+ * ## The governing rule, from `UI_DESIGN.2026-08-23` section 4
  *
- * Honesty requirement, from `contracts/echo-renderer.md`: every simulated frame
- * is labelled simulated, with provenance one tap away. The label is rendered
- * unconditionally alongside the canvas and is not behind a prop.
+ * **Every probe axis changes the echo image, so the probe belongs to the echo
+ * panel.** The 3D view is the explanation, not the target. The probe control
+ * pad used to sit over the anatomy, which put the controls on one panel and
+ * their whole effect on the other; a learner adjusting a plane was reading the
+ * result out of the corner of their eye.
  *
- * The second honesty requirement is newer and points the other way. The learner
- * can unlock the probe and turn it off this view's saved sweep track, and this
- * panel keeps rendering — but the moment the pose has actually left the track it
- * stops CLAIMING to be the view: the name goes, the draft flag goes, and the
- * provenance line says the plane is unvetted. Rendering an arbitrary plane under
- * a saved view's name is the failure the pack's refusal to author A3 and A4
- * exists to avoid, and it stays forbidden.
+ * So the panel now carries:
+ *
+ * * two **edge sliders**, riding the black margin a sector leaves anyway. Aim
+ *   on the bottom edge, fan on the right. An edge slider belongs on the edge of
+ *   the picture rather than beside it, and the picture pays nothing for them.
+ * * four **tiers** — Roll, Lift, Range, Gain — each a name, a pair of buttons
+ *   and a live number. Label-above, because each one carries a value; the
+ *   anatomy panel's rows are label-left, because those are groups of toggles.
+ *   The two idioms cohere through the shared skeleton and are deliberately not
+ *   merged.
+ * * the **probe head** row: the ladder `pipeline/acoustic_windows.py` already
+ *   tries, which the app previously could not even say a view had used.
+ * * the **Apex switch**, bottom-right of the image. A two-position switch
+ *   rather than a Flip apex button, because a switch shows where you ARE.
+ *
+ * ## Honesty requirements, both of them
+ *
+ * From `contracts/echo-renderer.md`: every simulated frame is labelled
+ * simulated. The word is in the caption, unconditionally, and the full sentence
+ * is in the top bar and in the inspector's Pack tab.
+ *
+ * The second points the other way. The probe can be moved off this view's saved
+ * track, and this panel keeps rendering — but the moment the pose has actually
+ * left the track it stops CLAIMING to be the view: the name goes and the draft
+ * flag goes. Rendering an arbitrary plane under a saved view's name is the
+ * failure the pack's refusal to author A3 and A4 exists to avoid.
+ *
+ * **Free probe mode is deleted** (owner decision, 2026-08-23). Movement
+ * withdraws the view's name; a toggle no longer does. That is consistent with
+ * settled item 16, which already said the claim goes on measured movement, but
+ * it does amend Q23 and is recorded as its own decision.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Pack, ProbePose } from '../schema/packV0.ts';
@@ -26,6 +48,37 @@ import { describePack, resolveTuning } from './acoustics.ts';
 import { DEPTH_MARKER_INTERVAL_MM, echoDepthMarkers } from './depthMarkers.ts';
 import { DEFAULT_POLAR, EchoRenderer, EchoRendererError, fetchVolume } from './EchoRenderer.ts';
 import { frameAt, imagingFrame, withApexFlip } from './probeFrame.ts';
+import { trackFraction, trackValue, type EdgeTrack } from './edgeAxes.ts';
+import { PROBE_HEADS, type ProbeHead } from './probeHeads.ts';
+
+/**
+ * Every control the echo panel now owns, supplied by the shell.
+ *
+ * The shell holds the pose — it is the only place the wedge on the anatomy and
+ * the image here are known to be one object — so the panel is handed the values
+ * and the writers rather than deriving either.
+ */
+export interface ProbeControls {
+  /** The fan axis: the view's own sweep, extended past its authored ends. */
+  fan: { track: EdgeTrack; value: number; onChange: (value: number) => void };
+  /** The aim axis: the beam swinging within the imaging plane. */
+  aim: { track: EdgeTrack; value: number; onChange: (value: number) => void };
+  /** Roll about the beam, in degrees applied since the view was opened. */
+  roll: { value: number; onStep: (sign: -1 | 1) => void };
+  /** Stand-off along the beam. Positive is lifted away from the tissue. */
+  lift: { value: number; onStep: (sign: -1 | 1) => void; canPress: boolean; canLift: boolean };
+  /** Sector depth, in centimetres. */
+  range: { value: number; onStep: (sign: -1 | 1) => void; canShorten: boolean; canLengthen: boolean };
+  /** Receive gain, as a share of the pack's authored value. */
+  gain: { value: number; onStep: (sign: -1 | 1) => void };
+  /** Back to the saved view, on its own track. Never disabled. */
+  onRecentre: () => void;
+  /** Which head the sector width matches, or null when it matches none. */
+  head: ProbeHead | null;
+  onChooseHead: (head: ProbeHead) => void;
+  /** A transition is in flight and the pose on screen is nobody's. */
+  disabled: boolean;
+}
 
 interface EchoPanelProps {
   pack: Pack;
@@ -37,38 +90,18 @@ interface EchoPanelProps {
    *
    * Lifted out of this component on purpose: the wedge in the 3D scene and the
    * echo image must be the same sweep position, and the only way to guarantee
-   * that is for one value to drive both. Two components each holding their own
-   * scrub state is precisely the drift the one-to-one match forbids.
+   * that is for one value to drive both.
    */
   scrub: number;
-  /**
-   * The probe, when the learner has unlocked it from the view's sweep track.
-   *
-   * The image still renders — seeing what a plane images is the whole point of
-   * being able to move it — but the panel stops CLAIMING to be the saved view
-   * while it is set. Rendering an arbitrary plane under a saved view's name is
-   * the one thing this must not do.
-   */
+  /** The probe, when it has left the view's saved sweep track. */
   freePose?: ProbePose | null;
   /**
-   * UI-6: show the apex the other way up.
-   *
-   * The PANEL only. The pack's authored `display.vertex` remains the default
-   * and this layers on top of it. Owned by the shell rather than by this
-   * component because "Match echo" has to orient the 3D camera to what the
-   * panel is actually SHOWING, and that is the one place both are known.
+   * UI-6: show the apex the other way up. The PANEL only — the pack's authored
+   * `display.vertex` remains the default and this layers on top of it.
    */
   apexFlipped?: boolean;
   onApexFlip?: (flipped: boolean) => void;
-  /**
-   * Whether that free pose has ACTUALLY left the view's track.
-   *
-   * Separate from `freePose` being set, because a learner can unlock the probe
-   * and never drag it — and while the pose is still the view's pose, withdrawing
-   * the view's name would be retracting a claim that is still true. Computed by
-   * the shell, which is the only place that holds both the free pose and the
-   * pose the sweep would have produced.
-   */
+  /** Whether the pose has ACTUALLY left the view's track. */
   offTrack?: boolean;
   /** An authoring animation is showing an explicitly unauthored intermediate plane. */
   transitioning?: boolean;
@@ -76,22 +109,20 @@ interface EchoPanelProps {
   transitionOpacity?: number;
   /** Exact saved authoring pose currently on screen after a transition lands. */
   workingView?: { label: string; source: 'pack' | 'local' } | null;
-  onScrubChange: (scrub: number) => void;
+  /** Every axis of the probe. Absent on a pack the shell cannot drive one for. */
+  probe?: ProbeControls | null;
+  /** The Gain tier's multiplier over the pack's authored `echo_tuning.gain`. */
+  gainScale?: number;
 }
 
 /**
  * `?polar=` — scale the renderer's internal polar working resolution.
  *
  * A developer control, like `?freeze=1`, and it exists for one measurement:
- * the PSF's coherent pass normalises by `sqrt(sum(w^2))`, which makes
- * INDEPENDENT scatterers resolution-invariant, while a specular boundary return
- * is correlated across the kernel and so is not. Whether that matters can only
- * be settled by rendering the same view at different sampling and comparing, and
- * a claim about resolution invariance that cannot be measured is a claim nobody
- * will check. See `tests/perf/echo-fill.mjs` and `docs/observations.md`.
- *
- * Clamped, because the polar targets are allocated from it: a typo should not
- * ask the driver for a 40k-wide render target.
+ * whether the PSF's coherent pass is resolution-invariant for a specular
+ * boundary return. A claim about resolution invariance that cannot be measured
+ * is a claim nobody will check. Clamped, because the polar targets are
+ * allocated from it.
  */
 function polarScale(): number {
   if (typeof window === 'undefined') return 1;
@@ -106,27 +137,212 @@ type Status =
   | { kind: 'ready' }
   | { kind: 'unavailable'; message: string };
 
+/**
+ * Press and hold, for the tier buttons.
+ *
+ * A press is a small step — small enough to settle a plane with and far too
+ * small to cross a range by clicking — so holding repeats it after a pause long
+ * enough that a deliberate single press does not become two. Lifted out of the
+ * viewer with the buttons it belongs to.
+ */
+function useHold() {
+  const held = useRef<{ delay: number; repeat: number } | null>(null);
+
+  const stop = () => {
+    if (!held.current) return;
+    window.clearTimeout(held.current.delay);
+    window.clearInterval(held.current.repeat);
+    held.current = null;
+  };
+
+  useEffect(() => stop, []);
+
+  const begin = (step: () => void) => {
+    stop();
+    step();
+    const delay = window.setTimeout(() => {
+      const repeat = window.setInterval(step, 55);
+      if (held.current) held.current.repeat = repeat;
+    }, 320);
+    held.current = { delay, repeat: 0 };
+  };
+
+  return { begin, stop };
+}
+
+/** One label-above tier: a name, a pair of buttons, and the live number. */
+function Tier({ name, value, glyphs, hints, onStep, can, hold, tone, testId, disabled }: {
+  name: string;
+  value: string;
+  glyphs: [string, string];
+  hints: [string, string];
+  onStep: (sign: -1 | 1) => void;
+  can: [boolean, boolean];
+  hold: ReturnType<typeof useHold>;
+  tone?: 'good';
+  testId: string;
+  disabled: boolean;
+}) {
+  return (
+    <div className="tier" data-testid={`tier-${testId}`}>
+      <span className="gut gut--tier">{name}</span>
+      <span className="tier__pair">
+        {([-1, 1] as const).map((sign, index) => (
+          <button
+            key={sign}
+            type="button"
+            className="chip chip--square"
+            disabled={disabled || !can[index]}
+            data-hint={hints[index]}
+            title={hints[index]}
+            aria-label={hints[index]}
+            data-testid={`${testId}-${sign < 0 ? 'down' : 'up'}`}
+            onPointerDown={(event) => {
+              try {
+                event.currentTarget.setPointerCapture(event.pointerId);
+              } catch {
+                // Nothing to hold on to; the press still works, it just cannot
+                // follow a pointer that leaves the button.
+              }
+              hold.begin(() => onStep(sign));
+            }}
+            onPointerUp={hold.stop}
+            onPointerCancel={hold.stop}
+          >
+            {glyphs[index]}
+          </button>
+        ))}
+      </span>
+      <span className={tone === 'good' ? 'val val--good num' : 'val num'}>{value}</span>
+    </div>
+  );
+}
+
+/**
+ * One edge slider.
+ *
+ * A track, a band where the pack authored one, a green tick at the saved pose,
+ * and a thumb. Travel continues past the band because a real hand is not
+ * stopped there; the panel's own claim is what withdraws when it does.
+ *
+ * Pointer-driven rather than a range input, because the track is drawn along
+ * the picture's edge and a range input brings its own thumb, its own track and
+ * its own margins. Keyboard reach is kept by a real focusable element with the
+ * slider role and arrow-key handling — a control that only a pointer can use is
+ * one a hospital desktop cannot.
+ */
+function EdgeSlider({ track, value, onChange, vertical, label, hint, testId, disabled }: {
+  track: EdgeTrack;
+  value: number;
+  onChange: (value: number) => void;
+  vertical: boolean;
+  label: string;
+  hint: string;
+  testId: string;
+  disabled: boolean;
+}) {
+  const at = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const fraction = vertical
+      ? 1 - (event.clientY - rect.top) / rect.height
+      : (event.clientX - rect.left) / rect.width;
+    onChange(trackValue(track, fraction));
+  };
+
+  const fraction = trackFraction(track, value);
+  const savedAt = trackFraction(track, track.saved);
+  const band = track.band === null ? null : {
+    from: trackFraction(track, track.band.from),
+    to: trackFraction(track, track.band.to),
+  };
+  const place = (f: number) => `${(f * 100).toFixed(2)}%`;
+
+  return (
+    <div
+      className={vertical ? 'edge edge--fan' : 'edge edge--aim'}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={label}
+      aria-valuemin={track.min}
+      aria-valuemax={track.max}
+      aria-valuenow={value}
+      aria-disabled={disabled}
+      data-hint={hint}
+      title={hint}
+      data-testid={testId}
+      onPointerDown={(event) => {
+        if (disabled) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        at(event);
+      }}
+      onPointerMove={(event) => { if (!disabled && event.buttons === 1) at(event); }}
+      onKeyDown={(event) => {
+        if (disabled) return;
+        const back = event.key === 'ArrowLeft' || event.key === 'ArrowDown';
+        const on = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+        if (!back && !on) return;
+        event.preventDefault();
+        onChange(Math.min(track.max, Math.max(track.min, value + (on ? track.step : -track.step))));
+      }}
+    >
+      {/* The authored sweep range, on the one axis that carries one. */}
+      {band && (
+        <span
+          className="edge__band"
+          data-testid={`${testId}-band`}
+          style={vertical
+            ? { bottom: place(band.from), top: place(1 - band.to) }
+            : { left: place(band.from), right: place(1 - band.to) }}
+        />
+      )}
+      {/* The saved pose. Green, because it is the one position that is a view. */}
+      <span
+        className="edge__mark"
+        data-testid={`${testId}-saved`}
+        style={vertical ? { bottom: place(savedAt) } : { left: place(savedAt) }}
+      />
+      <span
+        className="edge__thumb"
+        style={vertical
+          ? { bottom: `calc(${place(fraction)} - 7px)` }
+          : { left: `calc(${place(fraction)} - 7px)` }}
+      />
+    </div>
+  );
+}
+
 export default function EchoPanel({
-  pack, volumeUrl, viewIndex = 0, scrub, freePose = null, offTrack = false, onScrubChange,
+  pack, volumeUrl, viewIndex = 0, scrub, freePose = null, offTrack = false,
   transitioning = false, transitionOpacity = 1, workingView = null,
-  apexFlipped = false, onApexFlip,
+  apexFlipped = false, onApexFlip, probe = null, gainScale = 1,
 }: EchoPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<EchoRenderer | null>(null);
   const drawRef = useRef<() => void>(() => {});
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
+  const hold = useHold();
 
   const view = pack.views[viewIndex];
-  // Compile-time gates: learner builds must not carry the authoring-only
-  // labels or presentation state merely because this shared panel can render
-  // them in an authoring build.
+  // Compile-time gates: learner builds must not carry the authoring-only labels
+  // or presentation state merely because this shared panel can render them.
   const showTransition = AUTHORING_ENABLED && transitioning;
   const shownWorkingView = AUTHORING_ENABLED ? workingView : null;
-  const shownOpacity = showTransition
-    ? Math.min(1, Math.max(0, transitionOpacity))
-    : 1;
+  const shownOpacity = showTransition ? Math.min(1, Math.max(0, transitionOpacity)) : 1;
   const descriptor = useMemo(() => describePack(pack), [pack]);
-  const tuning = useMemo(() => resolveTuning(view?.echo_tuning), [view]);
+  /*
+   * The pack's authored tuning, with the Gain tier's multiplier over it.
+   *
+   * `gain` is a real field of `EchoTuning` and `compress()` already applies it
+   * before the log compression, so this is not a new rendering path. What it is
+   * NOT is receive amplification: there is no receiver here, and section 9 of
+   * the approved design leaves open what gain should mean on synthetic data.
+   * The control says so where it is used rather than implying a machine.
+   */
+  const tuning = useMemo(() => {
+    const base = resolveTuning(view?.echo_tuning);
+    return gainScale === 1 ? base : { ...base, gain: base.gain * gainScale };
+  }, [view, gainScale]);
+
   /** One displayed frame drives both the simulated raster and its physical ruler. */
   const displayedFrame = useMemo(() => view
     ? withApexFlip(
@@ -166,8 +382,8 @@ export default function EchoPanel({
       } catch (cause) {
         if (controller.signal.aborted) return;
         // WebGL2 or float targets may be missing — a hospital desktop with
-        // acceleration disabled is a first-class target. Report and stay mounted;
-        // the disclaimer and provenance must not disappear with the image.
+        // acceleration disabled is a first-class target. Report and stay
+        // mounted; the labelling must not disappear with the image.
         renderer?.dispose();
         rendererRef.current = null;
         setStatus({
@@ -214,8 +430,7 @@ export default function EchoPanel({
   /*
    * The resize half is not optional: the canvas is laid out by CSS, so at first
    * paint its backing store is still the 300x150 default and a one-shot measure
-   * inside the render effect captures that. It is deliberately separate from
-   * pose redraws so a live view transition does not churn ResizeObservers.
+   * inside the render effect captures that.
    */
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -227,30 +442,44 @@ export default function EchoPanel({
 
   if (!view) return null;
 
-  const sweep = view.sweep;
-  const sweepValue = sweep
-    ? sweep.range.from + (sweep.range.to - sweep.range.from) * scrub
-    : null;
+  const echoTitle = showTransition
+    ? 'Transition — not a saved view'
+    : shownWorkingView
+      ? `${shownWorkingView.label} — authoring working view`
+      : offTrack ? 'Free plane — not a saved view' : view.name;
+  /*
+   * What the panel is CLAIMING, beside the name and in the same breath. Green
+   * while the image is the pack's own view; amber the moment it is not.
+   */
+  const claim = showTransition
+    ? 'unauthored intermediate plane'
+    : offTrack
+      ? 'moved — no longer the saved view'
+      : shownWorkingView
+        ? shownWorkingView.source === 'local' ? 'local working definition' : 'from the pack'
+        : view.provenance.vetted.status === 'vetted' ? 'vetted' : 'from the pack — draft';
+
+  const hasDepthScale = status.kind === 'ready' && displayedFrame && depthMarkers.length > 0;
   const echoImageLabel = showTransition
     ? 'Simulated echocardiogram, unauthored transition between saved views'
     : shownWorkingView
       ? `Simulated echocardiogram, ${shownWorkingView.label}, authoring working view`
       : offTrack
-        ? 'Simulated echocardiogram, free probe, not a saved view'
+        ? 'Simulated echocardiogram, free plane, not a saved view'
         : `Simulated echocardiogram, ${view.name}`;
-  const echoTitle = showTransition
-    ? 'Transition — not a saved view'
-    : shownWorkingView
-      ? `${shownWorkingView.label} — authoring working view`
-      : offTrack ? 'Free probe — not a saved view' : view.name;
-  const hasDepthScale = status.kind === 'ready' && displayedFrame && depthMarkers.length > 0;
   const echoAriaLabel = hasDepthScale
     ? `${echoImageLabel}. Depth scale: one dot per centimetre; full depth ${(displayedFrame.depthMm / 10).toFixed(1)} centimetres.`
     : echoImageLabel;
 
+  const apexOnPackDefault = !apexFlipped;
+  /* The sector width on screen, for the row that has to say no head matches it. */
+  const currentSectorDeg = Math.round(
+    (freePose ?? view.probe).fan.angle_deg,
+  );
+
   return (
     <section
-      className="echo"
+      className="pnl echo"
       data-testid="echo-panel"
       data-status={status.kind}
       {...(AUTHORING_ENABLED
@@ -258,36 +487,26 @@ export default function EchoPanel({
         : {})}
     >
       <header className="panel-head echo__header">
-        {/*
-          * The name is the view's CLAIM, so it is withdrawn the moment the
-          * probe leaves the saved track. The image still renders — the point of
-          * being able to move the probe is to see what the plane images — but
-          * it is no longer this view, and saying so is what makes unlocking the
-          * probe defensible at all.
-          */}
-        {/*
-          * The full name in `title`, the same way the anatomy caption carries
-          * it. The pair truncates by design — a header that wrapped would make
-          * one panel taller than the other and move its canvas — and the
-          * anatomy side has said the whole name on hover since it was written
-          * while this side never did. It cut "Ingest reference pose — not a
-          * clinical ..." exactly before the word that matters. */}
-        <h2 data-testid="echo-view-name" title={echoTitle}>{echoTitle}</h2>
-        {/*
-          * The red "Simulated — not a recording of a patient" banner is gone
-          * from here (owner, 2026-08-19: the flags are being reworked as a set
-          * before this is put in front of anyone else). The WORD is not gone:
-          * WORKFLOW.md's standing safeguard is that simulated echo is labelled
-          * simulated, so it moved to the provenance line under the image, in
-          * ordinary type rather than in a banner.
-          */}
-        <p
-          className="panel-head__note panel-head__note--label"
+        {/* The name is the view's CLAIM, withdrawn the moment the probe leaves
+            the saved track. The full string is in `title` because the caption
+            is a fixed 32 px and truncates by design. */}
+        <strong data-testid="echo-view-name" title={echoTitle}>{echoTitle}</strong>
+        <span
+          className={offTrack || showTransition ? 'panel-head__claim panel-head__claim--warn' : 'panel-head__claim panel-head__claim--good'}
+          data-testid="echo-claim"
+        >
+          {claim}
+        </span>
+        {/* The standing safeguard, in the caption. `WORKFLOW.md` requires that
+            simulated echo is labelled simulated; the full sentence is in the
+            top bar and in the inspector's Pack tab. */}
+        <span
+          className="chip chip--tiny chip--warn panel-head__note--label"
           title="Simulated — not a recording of a patient"
           data-testid="echo-panel-note"
         >
-          Simulated
-        </p>
+          simulated
+        </span>
       </header>
 
       <div className="echo__stage">
@@ -316,15 +535,78 @@ export default function EchoPanel({
               <span
                 key={marker.depthMm}
                 className="echo__depth-marker"
-                style={{
-                  left: `${marker.leftPercent}%`,
-                  top: `${marker.topPercent}%`,
-                }}
+                style={{ left: `${marker.leftPercent}%`, top: `${marker.topPercent}%` }}
                 data-depth-mm={marker.depthMm}
               />
             ))}
           </div>
         )}
+
+        {probe && (
+          <>
+            <span className="echo__readout num" data-testid="echo-axis-readout">
+              {`aim ${probe.aim.value.toFixed(1)}° · fan ${probe.fan.value.toFixed(1)}${
+                probe.fan.track.unit === 'deg' ? '°' : ` ${probe.fan.track.unit}`}`}
+            </span>
+            <EdgeSlider
+              track={probe.fan.track}
+              value={probe.fan.value}
+              onChange={probe.fan.onChange}
+              vertical
+              label="Fan the imaging plane through the heart"
+              hint="Fan the plane through the heart. The blue band is the authored sweep."
+              testId="probe-fan-slider"
+              disabled={probe.disabled}
+            />
+            <EdgeSlider
+              track={probe.aim.track}
+              value={probe.aim.value}
+              onChange={probe.aim.onChange}
+              vertical={false}
+              label="Aim the beam within the imaging plane"
+              hint="Aim the beam within the same plane. The plane does not move."
+              testId="probe-aim-slider"
+              disabled={probe.disabled}
+            />
+          </>
+        )}
+
+        {/*
+          * The Apex switch: a two-position switch, not a button.
+          *
+          * A button says what would happen; a switch says where you are, which
+          * is the question a learner looking at an unfamiliar sector actually
+          * has. Its label goes amber when the panel is off the pack's authored
+          * `display.vertex`, because that is a departure from content and not a
+          * preference the pack knows about.
+          */}
+        {onApexFlip && (
+          <div className="apex" data-testid="apex-switch">
+            <span className={apexOnPackDefault ? 'gut apex__label' : 'gut apex__label apex__label--warn'}>
+              Apex
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={apexFlipped}
+              aria-label="Where the apex sits in the image"
+              className="apex__track"
+              data-position={apexFlipped ? 'up' : 'down'}
+              onClick={() => onApexFlip(!apexFlipped)}
+              disabled={showTransition}
+              data-hint={apexOnPackDefault
+                ? 'Apex where the pack authored it. Press to show it the other way up.'
+                : 'Apex flipped from the pack’s own convention. Press to put it back.'}
+              title="Where the apex sits in the image. The panel only — the model does not move."
+              data-testid="apex-flip"
+            >
+              <span className="apex__end apex__end--up" aria-hidden="true">▲</span>
+              <span className="apex__end apex__end--down" aria-hidden="true">▼</span>
+              <span className="apex__knob" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {status.kind === 'unavailable' && (
           <p className="echo__message" data-testid="echo-unavailable">
             The simulated echo needs WebGL2 with float render targets, which this browser did not
@@ -335,93 +617,120 @@ export default function EchoPanel({
         )}
       </div>
 
-      {/*
-        * UI-6, and it is the PANEL that flips.
-        *
-        * The pack's authored `display.vertex` is the default and stays it; this
-        * is a preference laid over it, and pressing it twice is the authored
-        * value back exactly. The 3D camera does not move: flipping the scene is
-        * more disorienting than helpful, and "Match echo" is the control that
-        * reconciles the two panels when a learner wants them to agree.
-        */}
-      {onApexFlip && (
-        <div className="echo__display">
-          <button
-            type="button"
-            className={apexFlipped ? 'echo__flip echo__flip--on' : 'echo__flip'}
-            aria-pressed={apexFlipped}
-            onClick={() => onApexFlip(!apexFlipped)}
-            disabled={showTransition}
-            data-testid="apex-flip"
-            title="Show the apex the other way up. The panel only — the model does not move."
-          >
-            Flip apex
-          </button>
-          <span className="echo__display-note">
-            {apexFlipped
-              ? 'flipped — the pack authors the other way up'
-              : 'as the pack authored it'}
-          </span>
+      <div className="shelf echo__shelf">
+        <div className="tiers" data-testid="probe-tiers">
+          {probe ? (
+            <>
+              <Tier
+                name="Roll"
+                value={`${probe.roll.value.toFixed(1)}°`}
+                glyphs={['↺', '↻']}
+                hints={[
+                  'Roll the probe anticlockwise about its beam, turning the imaging plane',
+                  'Roll the probe clockwise about its beam, turning the imaging plane',
+                ]}
+                can={[true, true]}
+                onStep={probe.roll.onStep}
+                hold={hold}
+                testId="probe-roll"
+                disabled={probe.disabled}
+              />
+              <Tier
+                name="Lift"
+                value={`${probe.lift.value.toFixed(1)} mm`}
+                glyphs={['↓', '↑']}
+                hints={[
+                  'Press the probe closer to the tissue. It stops before it reaches it.',
+                  'Lift the probe away from the tissue.',
+                ]}
+                can={[probe.lift.canPress, probe.lift.canLift]}
+                onStep={probe.lift.onStep}
+                hold={hold}
+                tone="good"
+                testId="probe-lift"
+                disabled={probe.disabled}
+              />
+              <Tier
+                name="Range"
+                value={`${probe.range.value.toFixed(2)} cm`}
+                glyphs={['−', '+']}
+                hints={[
+                  'Shorten the sector. It stops at the focus.',
+                  'Deepen the sector without moving the probe.',
+                ]}
+                can={[probe.range.canShorten, probe.range.canLengthen]}
+                onStep={probe.range.onStep}
+                hold={hold}
+                testId="probe-range"
+                disabled={probe.disabled}
+              />
+              <Tier
+                name="Gain"
+                value={`${Math.round(probe.gain.value * 100)}%`}
+                glyphs={['−', '+']}
+                hints={[
+                  'Less gain. A rendering choice on synthetic data, not receive amplification.',
+                  'More gain. A rendering choice on synthetic data, not receive amplification.',
+                ]}
+                can={[true, true]}
+                onStep={probe.gain.onStep}
+                hold={hold}
+                testId="probe-gain"
+                disabled={probe.disabled}
+              />
+              {/* The escape hatch of this shelf, at the right end of the tier
+                  row. Never disabled: the way back must be reachable from every
+                  state, including the ones the other controls refuse. */}
+              <button
+                type="button"
+                className="chip chip--good shelf__escape"
+                onClick={probe.onRecentre}
+                data-hint="Put the probe back on this view's saved track."
+                title="Put the probe back where this view saved it, on its own sweep. Nothing is merged."
+                data-testid="probe-recentre"
+              >
+                Recenter
+              </button>
+            </>
+          ) : (
+            <span className="val">no probe on this pack</span>
+          )}
         </div>
-      )}
 
-      {sweep && (
-        <div className="echo__scrub">
-          <label htmlFor="echo-scrub" data-hint="Move the probe along this view's saved sweep.">
-            {freePose
-              ? `Sweep (${sweep.mode}) — the probe is off this track`
-              : `Sweep (${sweep.mode}) ${sweepValue?.toFixed(1)} ${sweep.range.unit}`}
-          </label>
-          <input
-            id="echo-scrub"
-            data-hint="Move the probe along this view's saved sweep."
-            data-testid="echo-scrub"
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={scrub}
-            // The sweep does not drive a probe that has left its track. Disabled
-            // rather than removed, so the control stays where the learner left
-            // it and its state says why it does nothing.
-            disabled={freePose !== null}
-            onChange={(event) => onScrubChange(Number(event.target.value))}
-          />
+        <div className="row" data-testid="row-probe-head">
+          <span className="gut">Probe</span>
+          {PROBE_HEADS.map((head) => (
+            <button
+              key={head.key}
+              type="button"
+              className={probe?.head?.key === head.key ? 'chip chip--on' : 'chip'}
+              disabled={!probe || probe.disabled}
+              onClick={() => probe?.onChooseHead(head)}
+              data-hint={`${head.name}, ${head.footprintMm} mm face.`}
+              title={`${head.name}. ${head.note}`}
+              data-testid={`probe-head-${head.key}`}
+            >
+              {head.label}
+            </button>
+          ))}
+          {/* A READOUT, not a control. Every control on a shelf is 28 px and
+              this is neither pressable nor 28 px, so it is typed as the number
+              it is. */}
+          {probe !== null && probe.head === null && (
+            <span
+              className="val num"
+              title={`The sector on screen is ${currentSectorDeg} degrees, which is between rungs `
+                + 'of the ladder — no pack records which head a view was placed with, and the '
+                + 'pipeline widens a sector to contain the model rather than choosing an '
+                + 'instrument. Naming the nearest head would be inventing a provenance record.'}
+              data-hint={`${currentSectorDeg}° sector — between rungs of the ladder.`}
+              data-testid="probe-head-unmatched"
+            >
+              {`${currentSectorDeg}°`}
+            </span>
+          )}
         </div>
-      )}
-
-      <footer className="echo__provenance" data-testid="echo-provenance">
-        {/*
-          * Provenance is a statement about THIS image. A free pose has none —
-          * no one reviewed it, because no one authored it — so the draft flag
-          * is replaced rather than carried over onto a plane it was never
-          * granted to. The pack's own attribution stays: the anatomy is still
-          * the anatomy, whatever plane is cutting it.
-          */}
-        {/* The standing safeguard, in ordinary type: WORKFLOW.md requires that
-            simulated echo is labelled simulated, and it is — here and in the
-            panel header — rather than in the red banner that used to sit over
-            the image. */}
-        <span data-testid="echo-simulated">Simulated — not a recording of a patient</span>
-        {' · '}
-        <span>
-          {showTransition
-            ? 'Unvetted intermediate plane — animation between saved views'
-            : shownWorkingView
-              ? shownWorkingView.source === 'local'
-                ? 'Local authoring view — loaded pack unchanged; mounting did not promote review'
-                : 'Pack-authored pose opened for authoring — loaded pack unchanged'
-            : offTrack
-            ? 'Unvetted plane — moved by you, not a reviewed view'
-            : view.provenance.vetted.status === 'vetted' ? 'Vetted' : 'Draft — not vetted'}
-        </span>
-        {' · '}
-        <span>{pack.provenance.creator}</span>
-        {' · '}
-        <a href={pack.provenance.license_url} rel="noreferrer noopener">
-          {pack.provenance.license}
-        </a>
-      </footer>
+      </div>
     </section>
   );
 }

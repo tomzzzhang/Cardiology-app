@@ -177,7 +177,7 @@ export class StencilCaps {
         // The stencil pass covers the whole cross-section wherever it lands;
         // frustum culling by the source geometry's bounds is still correct and
         // saves the draw when a structure is off screen entirely.
-        mesh.userData.capColor = source.color;
+        mesh.userData.capColor = source.color.clone();
       }
       this.entries.push({ id: source.id, back, front, visible: true });
     }
@@ -211,6 +211,25 @@ export class StencilCaps {
     if (!entry) return;
     entry.back.geometry = geometry;
     entry.front.geometry = geometry;
+  }
+
+  /**
+   * Repaint one structure's cut face.
+   *
+   * `UI_DESIGN.2026-08-23` section 5 puts this in Model settings, and UI-8
+   * calls it the highest-leverage single visual decision in the app. A cut face
+   * is the one surface with no colour of its own: it is where the solid was
+   * severed, so painting it the structure's colour says "more of the same
+   * tissue", painting it the blood colour says "you are looking into a cavity",
+   * and painting every face one distinct colour says "this is a section" and
+   * nothing about what was cut. All three are defensible and the question is
+   * which teaches best, which is why it is a control and not a constant.
+   */
+  setColour(id: string, colour: THREE.Color): void {
+    const entry = this.entries.find((candidate) => candidate.id === id);
+    if (!entry) return;
+    (entry.back.userData.capColor as THREE.Color).copy(colour);
+    (entry.front.userData.capColor as THREE.Color).copy(colour);
   }
 
   /** Hide a structure's cap alongside the structure itself. */

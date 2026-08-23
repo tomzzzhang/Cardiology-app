@@ -1,58 +1,78 @@
 /**
- * The app shell: mode, layout, and the composition of the other modules.
+ * The app shell: one screen, in one of two modes, composed of five parts.
+ *
+ * A thin top bar, a view band, the stage, a collapsed Model settings strip and
+ * the inspector. `UI_DESIGN.2026-08-23` sections 2 and 5 — the centred column
+ * widened 960 to 1240, the header, tagline, model picker and mode switch folded
+ * into one bar, and the 21-item view droplist replaced by the band. Everything
+ * fits one 1440 x 900 screen; only the inspector's list scrolls.
  *
  * It composes and does not implement — viewer behaviour is viewer-core's, the
- * echo image is echo-renderer's — with two exceptions that are genuinely the
- * shell's, because they are the only place both panels can be seen at once:
+ * echo image is echo-renderer's — with the state that is genuinely the shell's,
+ * because it is the only place both panels can be seen at once:
  *
  * * **the scrub position**, so the wedge on the anatomy and the echo image are
  *   two renderings of ONE sweep position rather than two that agree;
- * * **the free probe pose**, for the same reason, plus the judgement of whether
- *   it has actually left the view's track — which needs both the free pose and
- *   the pose the sweep would have produced.
- *
- * The view rail, the pinned provenance strip and the full `?a=`/`?v=`/`?s=`
- * deep-link scheme are `contracts/app-shell.md`, wave 2.
+ * * **the probe pose**, for the same reason, plus the judgement of whether it
+ *   has actually left the view's track;
+ * * **every probe axis**, since the approved design moves the probe's controls
+ *   onto the echo panel and the pose is what they write;
+ * * **which view is on screen**, which the band now chooses and which used to
+ *   be readable only from a URL parameter;
+ * * **Model settings**, because half of them apply to both panels and none of
+ *   them belongs to either.
  */
-import { useEffect, useMemo, useState } from 'react';
-import PackViewer, { type ViewerMode } from './viewer/PackViewer.tsx';
-import EchoPanel from './echo/EchoPanel.tsx';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PackViewer, {
+  type AuthoringViewerApi,
+  type ProbeMeasure,
+  type ViewerMode,
+} from './viewer/PackViewer.tsx';
+import EchoPanel, { type ProbeControls } from './echo/EchoPanel.tsx';
 import type { ProbePose } from './schema/packV0.ts';
-import { poseAt } from './echo/probeFrame.ts';
-import { hasLeftTrack } from './viewer/freeProbe.ts';
-import { SWEEP_HOME_T, sweepHomeT } from './viewer/probeControl.ts';
+import { imagingFrame, poseAt } from './echo/probeFrame.ts';
+import {
+  NUDGE_DEG,
+  STANDOFF_STEP_MM,
+  hasLeftTrack,
+  movedAlongBeam,
+  nudgedPose,
+  standOffStepAllowed,
+  steppedFanDepth,
+} from './viewer/freeProbe.ts';
+import { sweepHomeT, sweepPositionOf } from './viewer/probeControl.ts';
+import {
+  aimTrack,
+  fanTrack,
+  movedAlongFan,
+  scrubForSweepValue,
+  sweepValueForScrub,
+  withinBand,
+} from './echo/edgeAxes.ts';
+import { headForSector, type ProbeHead } from './echo/probeHeads.ts';
 import { AUTHORING_ENABLED } from './authoring/flag.ts';
+import AuthoringControls, {
+  type AuthoringViewIdentity,
+} from './authoring/AuthoringControls.tsx';
+import { mergeSlots, seedsFromViews, type SavedSlot } from './authoring/slots.ts';
+import { loadSlots } from './authoring/slotStore.ts';
+import { canonBand } from './authoring/canonBand.ts';
 import HintLayer from './ui/HintLayer.tsx';
+import TopBar from './ui/TopBar.tsx';
+import ViewBand from './ui/ViewBand.tsx';
+import ModelSettingsStrip from './ui/ModelSettings.tsx';
+import Inspector, { type InspectorTab } from './ui/Inspector.tsx';
+import { bandViewAt, packBand, type BandView } from './ui/viewBand.ts';
+import {
+  clampModelSettings,
+  defaultModelSettings,
+  type ModelSettings,
+} from './viewer/modelSettings.ts';
 import { loadPackById, PackLoadError, resolveAsset, type LoadedPack } from './packs/loadPack.ts';
 import { IDENTITY_TRANSFORM, rigidTransform, type RigidTransform } from './viewer/bodyFrame.ts';
-import {
-  DEFAULT_PACK_ID,
-  LICENSE_STATE_LABEL,
-  cataloguedPacks,
-  isPublishedPack,
-  type CatalogueEntry,
-} from './packs/published.ts';
-import {
-  SCHEMA_VERSION,
-  describeViewCounts,
-  isExploreOnly,
-  type Pack,
-} from './schema/packV0.ts';
-import {
-  SHOW_ALL,
-  buildTree,
-  filterTree,
-  hide,
-  isEverythingVisible,
-  isolate,
-  show,
-  showAll,
-  structureCount,
-  visibleIds,
-  walk,
-  type StructureNode,
-  type Visibility,
-} from './viewer/visibility.ts';
+import { DEFAULT_PACK_ID } from './packs/published.ts';
+import { isExploreOnly } from './schema/packV0.ts';
+import { SHOW_ALL, type Visibility } from './viewer/visibility.ts';
 
 /**
  * Which pack the shell shows. `?pack=` exists so the visual suite can hold the
@@ -64,30 +84,21 @@ function requestedPackId(): string {
   return new URLSearchParams(window.location.search).get('pack') ?? DEFAULT_PACK_ID;
 }
 
-/**
- * Which view the shell shows, as an index or a `view_id`.
- *
- * `?view=` exists for the same reason `?pack=` does: the content is in the pack
- * and there is no way to reach it yet. The view rail is
- * `contracts/view-rail-sweep-scrubber.md` and the real deep-link scheme
- * (`?a=`/`?v=`/`?s=`) is `contracts/app-shell.md`, both later — but a view
- * nobody can open is a view nobody can review, and every view in this pack is
- * draft and needs reviewing. Out of range falls back to the first view rather
- * than rendering nothing.
- *
- * **The parameter's PRESENCE is a second fact**, and the authoring build needs
- * it. Authoring opens on the neutral full-heart presentation, which withholds
- * the probe, the beam, the echo-synchronised cut and the echo panel entirely —
- * so until 2026-08-23 the deep link parsed correctly in the one build that can
- * reach it and then rendered nothing at all. A link that names a view is a
- * request to be shown that view, so it selects the imaging presentation as well
- * as the index.
- */
+/** The raw `?view=` parameter, whose PRESENCE is a second fact. */
 function requestedView(): string | null {
   if (typeof window === 'undefined') return null;
   return new URLSearchParams(window.location.search).get('view');
 }
 
+/**
+ * Which view a `?view=` names, as an index or a `view_id`.
+ *
+ * A view nobody can open is a view nobody can review, and every view in these
+ * packs is draft. Out of range falls back to the first view rather than
+ * rendering nothing. Since 2026-08-23 the band is the real selector and this is
+ * the starting position; the parameter is written back as the band moves, so a
+ * link is always a link to what is on screen.
+ */
 function requestedViewIndex(pack: LoadedPack['pack']): number {
   const requested = requestedView();
   if (requested === null) return 0;
@@ -104,12 +115,8 @@ function requestedViewIndex(pack: LoadedPack['pack']): number {
  *
  * **Echo** is the default with no param, so the open-link-to-an-oriented-view
  * path is unchanged for someone arriving cold. **Explore** drops the probe
- * entirely and leaves the learner a heart model to orbit, cut and inspect —
- * a first-class mode, not a tool: the app is a free heart-model explorer as
- * well as an echo trainer.
- *
- * It is a deep-link param so an Explore link is shareable, which is the whole
- * point of the params existing (`contracts/app-shell.md`, "Deep links").
+ * entirely and leaves a heart model to orbit, cut and inspect — a first-class
+ * mode, not a tool.
  */
 function requestedMode(): ViewerMode {
   if (typeof window === 'undefined') return 'echo';
@@ -129,85 +136,117 @@ const EXPLORE_ONLY_REFUSAL =
  * A learner is offered Echo to look at an image, and on these packs there is no
  * image, so the mode is withheld. An author is in Echo to place a PROBE, and
  * the probe does not need a volume — the wedge on the model is the whole
- * feedback loop for a placement. Five of the ten packs are in this state and
- * they are exactly the ones with no authored pose, so withholding Echo from an
- * author means placing blind on the packs the tool exists for.
- *
- * Explore stays probe-free either way. That rule is not what was in the way.
+ * feedback loop for a placement.
  */
 const AUTHORING_NO_VOLUME_NOTE =
   'No labelled echo volume in this pack, so there is no image to render — the probe and its '
   + 'wedge on the model are the placement feedback. Authoring build only.';
+
+/** How much one press of the Gain tier is worth, as a share of the authored gain. */
+const GAIN_STEP = 0.05;
+const GAIN_MIN = 0.2;
+const GAIN_MAX = 3;
 
 type PackState =
   | { status: 'loading' }
   | { status: 'ok'; loaded: LoadedPack }
   | { status: 'error'; message: string };
 
+/** Every probe offset the shell holds, and what a fresh view resets them to. */
+interface ProbeOffsets {
+  /** Degrees of roll about the beam applied since the view was opened. */
+  roll: number;
+  /** Degrees of aim within the imaging plane. */
+  aim: number;
+  /** Millimetres LIFTED away from the tissue. Negative is pressed in. */
+  lift: number;
+  /** Where the fan slider sits while the pose is off the track, in track units. */
+  fan: number;
+}
+
+const NO_OFFSETS: ProbeOffsets = { roll: 0, aim: 0, lift: 0, fan: 0 };
+
 export default function App() {
   const [packState, setPackState] = useState<PackState>({ status: 'loading' });
-  /**
-   * Which pack is on screen.
-   *
-   * State rather than a page reload: the viewer's scene effect already keys on
-   * the pack and its glTF URL, so switching rebuilds the scene and nothing
-   * else. `?pack=` is still the deep link, and is kept in step below.
-   */
   const [packId, setPackId] = useState<string>(requestedPackId);
+  const [mode, setMode] = useState<ViewerMode>(requestedMode);
+
+  /** Which of the pack's views is on screen. The band writes it; `?view=` seeds it. */
+  const [viewIndex, setViewIndex] = useState(0);
   /*
    * One scrub position for the whole screen. The wedge drawn on the anatomy and
-   * the echo image are two renderings of the SAME sweep position, so the value
-   * lives here rather than inside either panel.
+   * the echo image are two renderings of the SAME sweep position.
    */
-  const [scrub, setScrub] = useState(SWEEP_HOME_T);
-  const [mode, setMode] = useState<ViewerMode>(requestedMode);
+  const [scrub, setScrub] = useState(0.5);
   /**
-   * The probe when it has been unlocked from its view's sweep track, or null.
+   * The probe when it has been moved off its view's sweep track, or null.
    *
-   * Lifted here for the same reason `scrub` is: the wedge on the anatomy and
-   * the echo image are two renderings of ONE probe pose, and two components
-   * each holding their own would be exactly the drift the one-to-one match
-   * forbids.
-   *
-   * It is runtime state and dies with the session. There is no path from it
-   * into `views[]` — see `src/viewer/freeProbe.ts` for what unlocking gives up
-   * and what it does not.
+   * Runtime state that dies with the session. There is no path from it into
+   * `views[]` — see `src/viewer/freeProbe.ts` for what leaving the track gives
+   * up and what it does not.
    */
   const [freePose, setFreePose] = useState<ProbePose | null>(null);
-  /** Authoring-only: one shared transition clock also fades categorical echo conventions. */
+  const [offsets, setOffsets] = useState<ProbeOffsets>(NO_OFFSETS);
+  const [gainScale, setGainScale] = useState(1);
+  const [apexFlipped, setApexFlipped] = useState(false);
+
   const [viewTransition, setViewTransition] = useState({ active: false, echoOpacity: 1 });
   /**
-   * Authoring presentation state: a saved/working probe view is on screen, or
-   * the neutral full-heart presentation is. Learners stay on the existing
-   * first-view path until the learner view rail exists; the authoring selector
-   * is the only surface that can currently choose `None`.
+   * Whether a probe view is on screen, or the neutral full-heart presentation.
+   *
+   * **The authoring build now opens on the pack's first view rather than on
+   * `None — full heart`.** That default was set when the flag-gated droplist
+   * was the only way to reach a view at all, and the neutral state existed so
+   * the selector had something honest to start on. The view band is on screen
+   * at all times now, `Full heart` is one visible chip, and the approved
+   * design's default screen is Echo with a view open — so opening on nothing
+   * costs a click and shows an empty half-stage for no gain. The nullable state
+   * itself is unchanged and is still a real presentation state.
+   *
+   * A pack with no views has nothing to open and starts neutral either way.
    */
-  const [imagingViewActive, setImagingViewActive] = useState(
-    !AUTHORING_ENABLED || requestedView() !== null,
+  const [imagingViewActive, setImagingViewActive] = useState(!AUTHORING_ENABLED);
+  const [workingAuthoringView, setWorkingAuthoringView] = useState<AuthoringViewIdentity | null>(
+    null,
   );
-  /** The exact saved authoring pose on screen after an automatic selection lands. */
-  const [workingAuthoringView, setWorkingAuthoringView] = useState<{
-    label: string;
-    source: 'pack' | 'local';
-  } | null>(null);
+
+  const [visibility, setVisibility] = useState<Visibility>(SHOW_ALL);
+  const [modelSettings, setModelSettingsRaw] = useState<ModelSettings>(defaultModelSettings);
+  const setModelSettings = useCallback(
+    (next: ModelSettings) => setModelSettingsRaw(clampModelSettings(next)),
+    [],
+  );
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authoringOpen, setAuthoringOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('view');
+  const [bandFamily, setBandFamily] = useState('B');
+
+  /** Published by the viewer while there is geometry to ask questions of. */
+  const [measure, setMeasure] = useState<ProbeMeasure | null>(null);
+  const [authoringApi, setAuthoringApi] = useState<AuthoringViewerApi | null>(null);
+  /**
+   * AUTHORING: what the browser-local store holds for this pack.
+   *
+   * Read HERE rather than inside the authoring panel, because the view band
+   * draws it and the panel lives in a strip that is collapsed by default. With
+   * the read inside the panel, the band came up saying every canon view was
+   * unplaced on a pack that has twelve of them, until the strip had been opened
+   * once. The panel writes to the store and asks for a reread; the shell holds
+   * the copy everything reads.
+   */
+  const [savedSlots, setSavedSlots] = useState<readonly SavedSlot[]>([]);
+  const [activeSlotId, setActiveSlotId] = useState('');
 
   /*
-   * The mode is written back into the URL as it changes, so the address bar is
-   * always a link to what is on screen. `replaceState` rather than `pushState`:
-   * a mode toggle is not a navigation, and filling the back button with it
-   * would make Back mean something different here than everywhere else.
-   */
-  /*
-   * Explore has no probe at all, so it cannot have a free one. Re-locking on
-   * the way in means coming back to Echo lands on the saved view rather than on
-   * whatever pose was left behind in another mode.
-   */
-  /*
+   * Explore has no probe at all, so it cannot have one off its track.
+   * Re-locking on the way in means coming back to Echo lands on the saved view
+   * rather than on whatever pose was left behind in another mode.
+   *
    * AUTHORING keeps the pose across the mode switch, and only authoring does.
    * Five packs carry no views, so placing a probe on them happens in Explore —
-   * which is the only mode they have — and dropping the pose on the way in
-   * would throw away the thing the author just placed. Folded out with the flag
-   * off, so the learner rule above stands unchanged.
+   * the only mode they have — and dropping the pose on the way in would throw
+   * away the thing the author just placed.
    */
   useEffect(() => {
     if (mode === 'explore' && !AUTHORING_ENABLED) setFreePose(null);
@@ -215,38 +254,19 @@ export default function App() {
 
   /*
    * The URL follows the EFFECTIVE mode, not the requested one. An Explore-only
-   * pack refuses Echo, so leaving `?mode=echo` in the address bar would hand
-   * out a link to a screen this pack cannot produce.
-   */
-  /*
-   * An Explore-only pack refuses Echo — unless this is an authoring build, where
-   * Echo is where a probe is placed and a placement needs no volume. Folded to
-   * the learner rule with the flag off.
+   * pack refuses Echo — unless this is an authoring build, where Echo is where
+   * a probe is placed and a placement needs no volume.
    */
   const shownMode: ViewerMode =
     packState.status === 'ok' && isExploreOnly(packState.loaded.pack) && !AUTHORING_ENABLED
       ? 'explore'
       : mode;
 
-  /*
-   * The model-to-body registration, or the identity where no context is bound.
-   *
-   * Memoised on the loaded pack rather than rebuilt per render: the viewer's
-   * scene effect lists it as a dependency, and a fresh object identity every
-   * render would rebuild the whole scene — a five-megabyte glTF reload — on
-   * every state change in the shell.
-   *
-   * A context that failed to load leaves the identity here deliberately. The
-   * heart then renders in its own model space, which is honest, rather than in
-   * a body pose derived from a registration that did not validate.
-   */
   const bodyContext = packState.status === 'ok' ? packState.loaded.bodyContext : null;
   /*
-   * The chest asset, resolved against the context's own directory.
-   *
-   * Null when no context is bound, and null when a bound context ships no
-   * geometry — a registration without a chest is a perfectly good state, and
-   * the viewer shows no chest controls for it rather than empty ones.
+   * The chest asset, resolved against the context's own directory. Null when no
+   * context is bound, and null when a bound context ships no geometry — a
+   * registration without a chest is a perfectly good state.
    */
   const chestGltfUrl = bodyContext?.state === 'bound'
     && bodyContext.context.context_assets.length > 0
@@ -254,6 +274,12 @@ export default function App() {
       + `${bodyContext.context.context_id}/`
       + `${bodyContext.context.context_assets[0].gltf}`
     : null;
+  /*
+   * Memoised on the loaded pack rather than rebuilt per render: the viewer's
+   * scene effect lists it as a dependency, and a fresh object identity every
+   * render would rebuild the whole scene — a five-megabyte glTF reload — on
+   * every state change in the shell.
+   */
   const modelToBody: RigidTransform = useMemo(() => {
     if (bodyContext?.state !== 'bound') return IDENTITY_TRANSFORM;
     try {
@@ -262,9 +288,9 @@ export default function App() {
         bodyContext.context.model_to_body.translation_mm,
       );
     } catch {
-      // Already schema-validated, so this is unreachable in practice. Falling
-      // back to the identity rather than throwing keeps a bad descriptor from
-      // taking down a heart that does not need it to render.
+      // Already schema-validated, so unreachable in practice. Falling back to
+      // the identity rather than throwing keeps a bad descriptor from taking
+      // down a heart that does not need it to render.
       return IDENTITY_TRANSFORM;
     }
   }, [bodyContext]);
@@ -282,13 +308,15 @@ export default function App() {
     /*
      * Probe poses are model-space coordinates. Carrying one across a pack
      * switch would put the old model's plausible-looking numbers onto the new
-     * model and could then save them under the new pack id. A pack change ends
-     * that local draft before the next pack begins loading.
+     * model and could then save them under the new pack id.
      */
     setFreePose(null);
+    setOffsets(NO_OFFSETS);
+    setGainScale(1);
     setViewTransition({ active: false, echoOpacity: 1 });
     setWorkingAuthoringView(null);
-    setImagingViewActive(!AUTHORING_ENABLED || requestedView() !== null);
+    setSavedSlots([]);
+    setActiveSlotId('');
     setPackState({ status: 'loading' });
 
     loadPackById(packId, { signal: controller.signal })
@@ -305,9 +333,8 @@ export default function App() {
   }, [packId]);
 
   /*
-   * The pack is written back into the URL the way the mode is, so the address
-   * bar is a link to what is on screen. The default pack leaves no param, so a
-   * plain link stays plain.
+   * The pack is written back into the URL the way the mode is. The default pack
+   * leaves no param, so a plain link stays plain.
    */
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -317,551 +344,594 @@ export default function App() {
     window.history.replaceState(null, '', url);
   }, [packId]);
 
-  /*
-   * Per-structure visibility, owned here because the structure list and the
-   * model are two views of ONE state — a row that says "hidden" while the mesh
-   * is on screen is the same class of bug as the wedge and the echo disagreeing
-   * about the probe.
-   */
-  const [visibility, setVisibility] = useState<Visibility>(SHOW_ALL);
-  /*
-   * UI-6: the apex toggle, held here because it flips the ECHO PANEL and
-   * "Match echo" — which lives in the anatomy panel — has to orient to what the
-   * echo panel is showing. This is the only place both are known.
-   */
-  const [apexFlipped, setApexFlipped] = useState(false);
-  // A pack change resets it: the ids in an isolate belong to the old pack.
+  // A pack change resets the isolate: the ids in it belong to the old pack.
   useEffect(() => { setVisibility(SHOW_ALL); }, [packId]);
 
-  /*
-   * The scrub opens where the VIEW is, which is not always the middle.
-   *
-   * `sweepHomeT` reads the sweep's own range instead of assuming it is
-   * symmetric about the authored pose. `normal-rodero`'s parasternal short axis
-   * translates 0 to 79.7 mm, so the middle is forty millimetres from the level
-   * the view is named for, and the app was opening there under the view's name.
-   */
+  const readStore = useCallback(() => {
+    if (!AUTHORING_ENABLED) return;
+    // A store that will not open is not a reason for the app to stop: the pack's
+    // own views are still there and the band still draws them.
+    void loadSlots(packId).then(setSavedSlots).catch(() => setSavedSlots([]));
+  }, [packId]);
+  useEffect(readStore, [readStore]);
+
   const loadedPack = packState.status === 'ok' ? packState.loaded.pack : null;
+
+  /*
+   * A freshly loaded pack opens on the view the link named, at the position
+   * that view was SAVED at — which is not the middle of its sweep unless the
+   * range happens to be symmetric. See `sweepHomeT`.
+   */
   useEffect(() => {
     if (loadedPack === null) return;
-    setScrub(sweepHomeT(loadedPack.views[requestedViewIndex(loadedPack)]?.sweep));
+    const index = requestedViewIndex(loadedPack);
+    setViewIndex(index);
+    setScrub(sweepHomeT(loadedPack.views[index]?.sweep));
+    setImagingViewActive(loadedPack.views.length > 0);
   }, [loadedPack]);
+
+  const view = loadedPack?.views[viewIndex];
+
+  /* The view is written back into the URL, so the band is shareable. */
+  useEffect(() => {
+    if (typeof window === 'undefined' || view === undefined) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', view.view_id);
+    window.history.replaceState(null, '', url);
+  }, [view]);
+
+  /**
+   * Whether the probe has ACTUALLY left the track, not merely whether it is
+   * held as a free pose.
+   *
+   * A pose can be replaced wholesale with one that is still exactly the view's,
+   * and while that is true the panel would be withdrawing a claim that still
+   * holds. The distinction matters in the direction that costs nothing: the
+   * moment it moves, the claim goes.
+   */
+  const onTrackPose = useMemo(() => {
+    if (view === undefined) return null;
+    return view.sweep ? poseAt(view.probe, view.sweep, scrub) : view.probe;
+  }, [view, scrub]);
+  const offTrack = imagingViewActive && freePose !== null && onTrackPose !== null
+    && hasLeftTrack(freePose, onTrackPose);
+
+  /**
+   * A pose that is back ON the track stops being a free pose.
+   *
+   * Dragging the fan slider out past the authored band and back in returns the
+   * probe to a plane the pack really did save, and the app should say so rather
+   * than leaving the view's name withdrawn because the pose happens to be held
+   * in the free slot. `sweepPositionOf` asks the whole question — is there ANY
+   * scrub position that renders this pose — and verifies its own answer against
+   * `poseAt`, so a value that solves the arithmetic without reproducing the
+   * pose is reported as off the track.
+   *
+   * Not during a transition: those frames are presentation-only and arrive
+   * every animation frame, and re-locking mid-flight would end the animation.
+   */
+  useEffect(() => {
+    if (viewTransition.active || freePose === null || view === undefined) return;
+    const t = sweepPositionOf(freePose, view.probe, view.sweep);
+    if (t === null) return;
+    setScrub(t);
+    setFreePose(null);
+    setOffsets(NO_OFFSETS);
+    setWorkingAuthoringView(null);
+  }, [freePose, viewTransition.active, view]);
+
+  /* --- the probe's axes, which the echo panel now carries ------------------ */
+
+  /** The pose every press acts on: the free one, or the view's own. */
+  const currentPose = freePose ?? onTrackPose;
+
+  const fan = useMemo(() => fanTrack(view?.sweep), [view]);
+  const aim = useMemo(() => aimTrack(), []);
+  const fanValue = freePose === null && view?.sweep
+    ? sweepValueForScrub(view.sweep, scrub)
+    : offsets.fan;
+
+  /*
+   * The fan slider's position, read through a ref by the mover below.
+   *
+   * While the probe is ON the track the slider reads the SCRUB; the moment
+   * anything takes it off, the offsets take over. Without carrying the value
+   * across that handover the slider jumps back to the saved pose the first time
+   * an unrelated axis moves — press Aim after scrubbing three quarters of the
+   * way along a translate sweep and the fan readout snapped from 75.7 mm to 0
+   * while the probe stayed where it was.
+   */
+  const fanValueRef = useRef(0);
+  fanValueRef.current = fanValue;
+
+  /** One press moved the pose, so it is no longer the pack's own working view. */
+  const moveProbe = useCallback((next: ProbePose | null, patch: Partial<ProbeOffsets>) => {
+    if (next === null) return;
+    setWorkingAuthoringView(null);
+    setFreePose(next);
+    setOffsets((current) => ({ ...current, fan: fanValueRef.current, ...patch }));
+  }, []);
+
+  const stepAllowed = useCallback((from: ProbePose, to: ProbePose) => {
+    if (measure === null) return true;
+    return standOffStepAllowed(
+      measure.clearanceMm(from.origin as [number, number, number]),
+      measure.clearanceMm(to.origin as [number, number, number]),
+    );
+  }, [measure]);
+
+  const liftRoom = useMemo(() => {
+    if (currentPose === null) return { press: true, lift: true };
+    return {
+      press: stepAllowed(currentPose, movedAlongBeam(currentPose, STANDOFF_STEP_MM)),
+      lift: stepAllowed(currentPose, movedAlongBeam(currentPose, -STANDOFF_STEP_MM)),
+    };
+  }, [currentPose, stepAllowed]);
+
+  /** Back to the saved view, on its own track, with every offset dropped. */
+  const recentre = useCallback(() => {
+    setFreePose(null);
+    setOffsets(NO_OFFSETS);
+    setWorkingAuthoringView(null);
+    setScrub(sweepHomeT(view?.sweep));
+  }, [view]);
+
+  const probeControls: ProbeControls | null = useMemo(() => {
+    if (shownMode !== 'echo' || !imagingViewActive || currentPose === null) return null;
+    const sweep = view?.sweep;
+    const disabled = viewTransition.active;
+
+    return {
+      fan: {
+        track: fan,
+        value: fanValue,
+        onChange: (value) => {
+          const clamped = Math.min(fan.max, Math.max(fan.min, value));
+          /*
+           * Inside the authored band with nothing else moved, this IS the
+           * sweep: the scrub is what changes and the pose stays exactly
+           * `poseAt(probe, sweep, t)`, which is what lets the panel keep the
+           * view's name. Outside it, the same motion continues past the end as
+           * a free pose, because a real hand is not stopped there.
+           */
+          if (freePose === null && sweep && withinBand(fan, clamped)) {
+            setScrub(scrubForSweepValue(sweep, clamped));
+            return;
+          }
+          moveProbe(movedAlongFan(currentPose, sweep, clamped - fanValue), { fan: clamped });
+        },
+      },
+      aim: {
+        track: aim,
+        value: offsets.aim,
+        onChange: (value) => {
+          const clamped = Math.min(aim.max, Math.max(aim.min, value));
+          moveProbe(nudgedPose(currentPose, 'aim', clamped - offsets.aim), { aim: clamped });
+        },
+      },
+      roll: {
+        value: offsets.roll,
+        onStep: (sign) => moveProbe(
+          nudgedPose(currentPose, 'rotate', sign * NUDGE_DEG),
+          { roll: offsets.roll + sign * NUDGE_DEG },
+        ),
+      },
+      lift: {
+        value: offsets.lift,
+        canPress: liftRoom.press,
+        canLift: liftRoom.lift,
+        /*
+         * The ONE translation offered, and it is not the one that would be a
+         * problem: sliding the probe ACROSS the chest would claim a different
+         * acoustic window, which is authored content. Sliding it along the beam
+         * only changes how far the transducer stands off the tissue.
+         */
+        onStep: (sign) => {
+          const next = movedAlongBeam(currentPose, -sign * STANDOFF_STEP_MM);
+          if (!stepAllowed(currentPose, next)) return;
+          moveProbe(next, { lift: offsets.lift + sign * STANDOFF_STEP_MM });
+        },
+      },
+      range: {
+        value: currentPose.fan.depth_cm,
+        canShorten: steppedFanDepth(currentPose, -1) !== null,
+        canLengthen: steppedFanDepth(currentPose, 1) !== null,
+        onStep: (sign) => moveProbe(steppedFanDepth(currentPose, sign), {}),
+      },
+      gain: {
+        value: gainScale,
+        onStep: (sign) => setGainScale((current) => Math.min(
+          GAIN_MAX, Math.max(GAIN_MIN, current + sign * GAIN_STEP),
+        )),
+      },
+      onRecentre: recentre,
+      head: headForSector(currentPose.fan.angle_deg),
+      /*
+       * Choosing a head sets the SECTOR WIDTH, which is a field of the pose and
+       * changes the image — so it takes the pose off the saved track and the
+       * panel says so. The footprint is not applied: whether a head fits an
+       * interspace is measured against rib geometry by the pipeline, and the
+       * runtime does not ask that question.
+       */
+      onChooseHead: (head: ProbeHead) => moveProbe(
+        { ...currentPose, fan: { ...currentPose.fan, angle_deg: head.sectorDeg } },
+        {},
+      ),
+      disabled,
+    };
+  }, [
+    aim, currentPose, fan, fanValue, freePose, gainScale, imagingViewActive, liftRoom,
+    moveProbe, offsets, recentre, shownMode, stepAllowed, view, viewTransition.active,
+  ]);
+
+  /* --- the view band ------------------------------------------------------- */
+
+  /*
+   * AUTHORING: the pack's authored views, reduced to frozen slot seeds.
+   *
+   * Memoised because a fresh array on every render would reload the authoring
+   * panel's state on every render. Folded to a constant empty array with the
+   * flag off, which drops the reference and lets the whole slots module leave
+   * the bundle.
+   */
+  const authoringSeeds = useMemo(
+    () => (AUTHORING_ENABLED && loadedPack
+      ? seedsFromViews(loadedPack.views.map((packView) => ({
+        name: packView.name,
+        view_id: packView.view_id,
+        probe: packView.probe,
+      })))
+      : []),
+    [loadedPack],
+  );
+
+  /** Seeds plus whatever was saved over or beside them — what the band draws. */
+  const slots = useMemo(
+    () => (AUTHORING_ENABLED ? mergeSlots(authoringSeeds, savedSlots) : []),
+    [authoringSeeds, savedSlots],
+  );
+
+  /*
+   * The band an AUTHOR sees is the whole canon; the band a LEARNER sees is the
+   * pack's own views. The ternary folds with the flag, which is what keeps
+   * `canonBand` and the canon it imports out of a learner bundle.
+   */
+  const bandFamilies = useMemo(
+    () => {
+      if (loadedPack === null) return [];
+      /*
+       * The canon builder never sees the `Pack` — the authoring gate asserts
+       * that against its source — so it is handed the reduced shape it needs,
+       * in the pack's own order, exactly as `seedsFromViews` is.
+       */
+      return AUTHORING_ENABLED
+        ? canonBand(
+          loadedPack.views.map((entry) => ({ viewId: entry.view_id, name: entry.name })),
+          slots,
+        )
+        : packBand(loadedPack);
+    },
+    [loadedPack, slots],
+  );
+
+  const selectedBandView = useMemo(() => {
+    if (!imagingViewActive) return null;
+    for (const family of bandFamilies) {
+      const bySlot = family.views.find((entry) => entry.slotId === activeSlotId
+        && activeSlotId !== '');
+      if (bySlot) return bySlot;
+    }
+    return bandViewAt(bandFamilies, viewIndex);
+  }, [activeSlotId, bandFamilies, imagingViewActive, viewIndex]);
+
+  /* Open the band on the family holding what is on screen. */
+  useEffect(() => {
+    if (selectedBandView === null) return;
+    setBandFamily(selectedBandView.family);
+  }, [selectedBandView]);
+
+  useEffect(() => {
+    if (bandFamilies.length === 0) return;
+    if (!bandFamilies.some((family) => family.id === bandFamily)) {
+      setBandFamily(bandFamilies[0].id);
+    }
+  }, [bandFamilies, bandFamily]);
+
+  const chooseBandView = useCallback((chosen: BandView) => {
+    if (loadedPack === null) return;
+    setActiveSlotId(chosen.slotId ?? '');
+    setImagingViewActive(true);
+    setOffsets(NO_OFFSETS);
+    setWorkingAuthoringView(null);
+
+    /*
+     * A view the PACK authored is opened as pack content: the index moves, the
+     * probe locks to that view's own sweep, and the scrub goes to where the
+     * pose was saved. That is the whole of it for a learner.
+     */
+    if (chosen.viewIndex !== null) {
+      setViewIndex(chosen.viewIndex);
+      setScrub(sweepHomeT(loadedPack.views[chosen.viewIndex]?.sweep));
+      setFreePose(null);
+    }
+
+    /*
+     * AUTHORING: a slot may hold a browser-local working definition over — or
+     * instead of — the pack's pose, and that is what should be applied. The
+     * viewer explains the change with a camera move on the shared clock.
+     */
+    if (!AUTHORING_ENABLED || chosen.slotId === null) return;
+    const slot = slots.find((entry) => entry.slotId === chosen.slotId);
+    const pose = slot?.saved?.pose ?? (chosen.viewIndex === null ? slot?.pose : null);
+    if (!slot || !pose || !authoringApi) return;
+    authoringApi.activatePose(structuredClone(pose) as ProbePose, {
+      label: slot.saved?.label ?? slot.label,
+      source: slot.saved ? 'local' : 'pack',
+    });
+  }, [authoringApi, loadedPack, slots]);
+
+  const showFullHeart = useCallback(() => {
+    setActiveSlotId('');
+    setOffsets(NO_OFFSETS);
+    authoringApi?.showFullHeart();
+  }, [authoringApi]);
+
+  /* --- what the inspector's View tab measures ------------------------------ */
+
+  const measured = useMemo(() => {
+    if (measure === null || currentPose === null || !imagingViewActive) {
+      return { standOffMm: null, offSkinMm: null };
+    }
+    const origin = imagingFrame(currentPose).origin as [number, number, number];
+    const skin = measure.skinDistanceMm(origin);
+    return {
+      standOffMm: measure.clearanceMm(origin),
+      offSkinMm: skin !== null && skin > 5 ? skin : null,
+    };
+  }, [currentPose, imagingViewActive, measure]);
 
   return (
     <main className="shell">
       {/*
         * One hover hint for every control, after a three-second pause. It reads
         * the `title` each control already carries, so nothing here has to be
-        * re-authored — see `src/ui/HintLayer.tsx` for why it borrows the
-        * attribute rather than adding a second one.
+        * re-authored — see `src/ui/HintLayer.tsx`.
         */}
       <HintLayer />
-      <header className="shell__header">
-        <h1>Cardiology app</h1>
-        <p className="shell__tagline">
-          Anatomy and simulated echo from one saved probe pose. Content-pack schema v
-          {SCHEMA_VERSION} (provisional).
-        </p>
-      </header>
 
-      <PackPicker packId={packId} onChoose={setPackId} />
+      <TopBar
+        packId={packId}
+        packVersion={loadedPack?.meta.pack_version ?? null}
+        onChoosePack={setPackId}
+        mode={shownMode}
+        onChooseMode={setMode}
+        echoRefusal={loadedPack !== null && isExploreOnly(loadedPack) && !AUTHORING_ENABLED
+          ? EXPLORE_ONLY_REFUSAL
+          : null}
+      />
 
-      {packState.status === 'ok' && (() => {
-        const pack = packState.loaded.pack;
-        const viewIndex = requestedViewIndex(pack);
-        const view = pack.views[viewIndex];
-        /*
-         * An EXPLORE-ONLY pack has no echo to enter, so Echo mode is REFUSED
-         * rather than entered and left blank — and the refusal is on screen
-         * with its reason, because a mode button that is pressable and inert
-         * is worse than one that is visibly unavailable.
-         *
-         * The refusal is enforced on the effective mode as well as on the
-         * button, so `?mode=echo` on an Explore-only pack lands in Explore
-         * instead of on a half-built screen.
-         */
-        const exploreOnly = isExploreOnly(pack);
-        const effectiveMode: ViewerMode = shownMode;
-        /*
-         * Keyframe URLs are resolved here rather than in the viewer, because
-         * resolving a pack-relative asset is the loader's business and
-         * `resolveAsset` needs the LoadedPack the shell is holding.
-         */
-        const frameUrls = pack.meshes.keyframes?.frames.map((frame) =>
-          resolveAsset(packState.loaded, frame.gltf));
-        /*
-         * Whether the probe has ACTUALLY left the track, not merely whether the
-         * toggle is on. A learner can unlock the probe and never drag it, and
-         * while the pose is still the view's pose the panel would be withdrawing
-         * a claim that is still true. The distinction matters in the direction
-         * that costs nothing: the moment they move it, the claim goes.
-         */
-        const offTrack = imagingViewActive && freePose !== null && view !== undefined
-          && hasLeftTrack(freePose, view.sweep ? poseAt(view.probe, view.sweep, scrub) : view.probe);
-        const echoVolume = pack.echo_volume;
-        /*
-         * The complement, computed once: viewer-core takes what is HIDDEN and
-         * the list ticks what is VISIBLE, and deriving both from one function
-         * is what stops them drifting apart.
-         */
-        /*
-         * EXPLORE ONLY, and structurally rather than by hiding a button.
-         *
-         * Echo is a claim about one saved probe pose imaging a whole heart:
-         * the wedge, the beam dim and the echo raster are all statements about
-         * what the beam crosses, and a learner who has isolated one coronary
-         * branch would be looking at an echo of a heart that is not the heart
-         * on screen. So in Echo nothing is hidden — `hiddenIds` is empty and no
-         * click handler is passed, so the gesture does not exist there either.
-         *
-         * The state SURVIVES the trip: switching to Echo and back returns the
-         * learner to what they had isolated, because the isolate was a
-         * statement about the model rather than about the mode.
-         */
-        const roots = buildTree(pack);
-        const visible = visibleIds(roots, visibility);
-        const hiddenIds = effectiveMode === 'explore'
-          ? new Set(
-            pack.meshes.structures
-              .filter((structure) => structure.mesh_node !== null && !visible.has(structure.id))
-              .map((structure) => structure.id),
-          )
-          : new Set<string>();
-        return (
-        <>
-        {/*
-          * The two top-level modes, named and always visible.
-          *
-          * Explore is not a hidden power-user route: the app is a free
-          * heart-model explorer as well as an echo trainer, and a mode nobody
-          * can find is a mode nobody has.
-          */}
-        <div className="modes" role="radiogroup" aria-label="What this screen is" data-testid="viewer-mode">
-          {([
-            ['echo', 'Echo', 'Anatomy beside the simulated echo, on one saved probe pose'],
-            ['explore', 'Explore', 'The heart model on its own — orbit, cut and inspect. No probe.'],
-          ] as [ViewerMode, string, string][]).map(([value, label, hint]) => {
-            const refused = exploreOnly && value === 'echo' && !AUTHORING_ENABLED;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={effectiveMode === value}
-                aria-disabled={refused}
-                disabled={refused}
-                className={
-                  effectiveMode === value ? 'modes__button modes__button--on' : 'modes__button'
-                }
-                onClick={() => { if (!refused) setMode(value); }}
-                title={refused ? EXPLORE_ONLY_REFUSAL : hint}
-                data-testid={`mode-${value}`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+      <div className="shell__body">
+        <div className="shell__inner" data-inspector={inspectorOpen ? 'open' : 'shut'}>
+          <div className="shell__column">
+            {packState.status === 'loading' && (
+              <p className="shell__message">Loading…</p>
+            )}
 
-        {/*
-          * The reason, in words, next to the control it disables.
-          *
-          * A greyed button says "not now"; it does not say why, and the why is
-          * a property of the PACK rather than of anything the learner did.
-          */}
-        {exploreOnly && (
-          <p className="modes__refusal" data-testid="echo-refusal">
-            {AUTHORING_ENABLED ? AUTHORING_NO_VOLUME_NOTE : EXPLORE_ONLY_REFUSAL}
-          </p>
-        )}
+            {packState.status === 'error' && (
+              <pre className="panel__error" data-testid="pack-error">{packState.message}</pre>
+            )}
 
-        {/*
-          * One column when there is no second panel to put beside it — Explore
-          * always, and Echo on a pack with no volume, which only an authoring
-          * build can reach.
-          */}
-        <div
-          className={effectiveMode === 'explore' || echoVolume === undefined
-            || (AUTHORING_ENABLED && !imagingViewActive)
-            ? 'stage stage--solo'
-            : 'stage'}
-        >
-          <PackViewer
-            pack={packState.loaded.pack}
-            modelToBody={modelToBody}
-            chestGltfUrl={chestGltfUrl}
-            gltfUrl={resolveAsset(packState.loaded, packState.loaded.pack.meshes.gltf)}
-            scrub={scrub}
-            viewIndex={viewIndex}
-            mode={effectiveMode}
-            frameUrls={frameUrls}
-            freePose={freePose}
-            imagingActive={!AUTHORING_ENABLED || imagingViewActive}
-            /*
-             * AUTHORING: which view a `?view=` link opened, so the selector can
-             * name it. A deep link that put a view on screen while the selector
-             * still said `None — full heart` would be two controls disagreeing
-             * about the same fact.
-             */
-            deepLinkViewId={AUTHORING_ENABLED && requestedView() !== null
-              ? view?.view_id
-              : undefined}
-            hidden={hiddenIds}
-            apexFlipped={apexFlipped}
-            isolatedLabel={effectiveMode === 'explore' && visibility.isolated !== null
-              ? walk(roots).find((node) => node.id === visibility.isolated)?.label ?? null
-              : null}
-            onScrubChange={setScrub}
-            onFreePoseChange={setFreePose}
-            onImagingActiveChange={AUTHORING_ENABLED ? setImagingViewActive : undefined}
-            onViewTransitionChange={AUTHORING_ENABLED ? setViewTransition : undefined}
-            onAuthoringWorkingViewChange={AUTHORING_ENABLED
-              ? setWorkingAuthoringView
-              : undefined}
-            /*
-             * A click on the model isolates what is under it; empty space shows
-             * everything. Settled design decision 13 — the list is the index
-             * and the model is the surface. Explore only: in Echo a click has
-             * nothing to do, so no handler is passed and nothing is hit-tested
-             * or pre-highlighted.
-             */
-            onStructureClick={effectiveMode === 'explore'
-              ? (id) => setVisibility(id === null ? showAll() : isolate(visibility, id))
-              : undefined}
-          />
-          {/*
-            * Explore has no echo panel, and therefore no probe, no probe
-            * control pad, no beam-dim control and no "Match echo". The notice
-            * in the footer stays in BOTH modes: it is not behind a toggle
-            * (`contracts/app-shell.md` rule 4).
-            */}
-          {effectiveMode === 'echo' && echoVolume !== undefined
-            && (!AUTHORING_ENABLED || imagingViewActive) && (
-            <EchoPanel
-              pack={packState.loaded.pack}
-              volumeUrl={resolveAsset(packState.loaded, echoVolume.asset)}
-              scrub={scrub}
-              viewIndex={viewIndex}
-              freePose={freePose}
+            {packState.status === 'ok' && loadedPack !== null && (() => {
+              const pack = loadedPack;
+              const exploreOnly = isExploreOnly(pack);
+              const echoVolume = pack.echo_volume;
+              const frameUrls = pack.meshes.keyframes?.frames.map((frame) =>
+                resolveAsset(packState.loaded, frame.gltf));
+              /*
+               * One column when there is no second panel to put beside it —
+               * Explore always, and Echo on a pack with no volume, which only
+               * an authoring build can reach.
+               */
+              const solo = shownMode === 'explore' || echoVolume === undefined
+                || (AUTHORING_ENABLED && !imagingViewActive);
+              /*
+               * EXPLORE ONLY, and structurally rather than by hiding a button.
+               * Echo is a claim about one saved probe pose imaging a whole
+               * heart, so in Echo nothing is hidden: `hiddenIds` is empty and
+               * no click handler is passed, so the gesture does not exist
+               * there either. The state SURVIVES the trip.
+               */
+              const hiddenIds = shownMode === 'explore'
+                ? new Set(
+                  pack.meshes.structures
+                    .filter((structure) => structure.mesh_node !== null
+                      && (visibility.hidden.has(structure.id)
+                        || (visibility.isolated !== null
+                          && visibility.isolated !== structure.id)))
+                    .map((structure) => structure.id),
+                )
+                : new Set<string>();
+
+              return (
+                <>
+                  <ViewBand
+                    families={bandFamilies}
+                    family={bandFamily}
+                    onChooseFamily={setBandFamily}
+                    selected={selectedBandView?.key ?? null}
+                    onChooseView={chooseBandView}
+                    onShowFullHeart={AUTHORING_ENABLED ? showFullHeart : undefined}
+                    disabled={viewTransition.active}
+                  />
+
+                  {exploreOnly && (
+                    <p className="shell__refusal" data-testid="echo-refusal">
+                      {AUTHORING_ENABLED ? AUTHORING_NO_VOLUME_NOTE : EXPLORE_ONLY_REFUSAL}
+                    </p>
+                  )}
+
+                  <div className={solo ? 'stage stage--solo' : 'stage'}>
+                    <PackViewer
+                      pack={pack}
+                      modelToBody={modelToBody}
+                      chestGltfUrl={chestGltfUrl}
+                      gltfUrl={resolveAsset(packState.loaded, pack.meshes.gltf)}
+                      scrub={scrub}
+                      viewIndex={viewIndex}
+                      mode={shownMode}
+                      frameUrls={frameUrls}
+                      freePose={freePose}
+                      imagingActive={!AUTHORING_ENABLED || imagingViewActive}
+                      hidden={hiddenIds}
+                      apexFlipped={apexFlipped}
+                      modelSettings={modelSettings}
+                      isolatedLabel={shownMode === 'explore' && visibility.isolated !== null
+                        ? pack.meshes.structures
+                          .find((structure) => structure.id === visibility.isolated)
+                          ?.display_label ?? null
+                        : null}
+                      onScrubChange={setScrub}
+                      onFreePoseChange={setFreePose}
+                      onMeasureChange={setMeasure}
+                      onImagingActiveChange={AUTHORING_ENABLED ? setImagingViewActive : undefined}
+                      onViewTransitionChange={AUTHORING_ENABLED ? setViewTransition : undefined}
+                      onAuthoringWorkingViewChange={AUTHORING_ENABLED
+                        ? setWorkingAuthoringView
+                        : undefined}
+                      onAuthoringApiChange={AUTHORING_ENABLED ? setAuthoringApi : undefined}
+                      /*
+                       * A click on the model isolates what is under it; empty
+                       * space shows everything. Explore only: in Echo a click
+                       * has nothing to do, so no handler is passed and nothing
+                       * is hit-tested or pre-highlighted.
+                       */
+                      onStructureClick={shownMode === 'explore'
+                        ? (id) => setVisibility((current) => (id === null
+                          ? SHOW_ALL
+                          : current.isolated === id
+                            ? SHOW_ALL
+                            : { isolated: id, hidden: new Set() }))
+                        : undefined}
+                    />
+
+                    {shownMode === 'echo' && echoVolume !== undefined
+                      && (!AUTHORING_ENABLED || imagingViewActive) && (
+                      <EchoPanel
+                        pack={pack}
+                        volumeUrl={resolveAsset(packState.loaded, echoVolume.asset)}
+                        scrub={scrub}
+                        viewIndex={viewIndex}
+                        freePose={freePose}
+                        offTrack={offTrack}
+                        transitioning={AUTHORING_ENABLED && viewTransition.active}
+                        transitionOpacity={AUTHORING_ENABLED ? viewTransition.echoOpacity : 1}
+                        workingView={AUTHORING_ENABLED ? workingAuthoringView : null}
+                        apexFlipped={apexFlipped}
+                        onApexFlip={setApexFlipped}
+                        probe={probeControls}
+                        gainScale={gainScale}
+                      />
+                    )}
+                  </div>
+
+                  <ModelSettingsStrip
+                    open={settingsOpen}
+                    onToggle={() => setSettingsOpen((open) => !open)}
+                    settings={modelSettings}
+                    onChange={setModelSettings}
+                    bodyAvailable={chestGltfUrl !== null}
+                    beamAvailable={shownMode === 'echo' && imagingViewActive}
+                  />
+
+                  {/*
+                    * AUTHORING, and it is a PLACEHOLDER home.
+                    *
+                    * The approved design has no home for the authoring panel at
+                    * all — section 7 names it "the biggest gap" and proposes a
+                    * fourth inspector tab that has not been drawn. Losing it
+                    * was not an option: the authoring build's whole purpose is
+                    * authoring. So it takes a second collapsed strip, the same
+                    * idiom as Model settings, collapsed by default so the
+                    * screen still fits. When the Authoring tab is drawn this
+                    * strip goes.
+                    */}
+                  {AUTHORING_ENABLED && (
+                    <section
+                      className="strip"
+                      data-testid="authoring-strip"
+                      data-open={authoringOpen ? 'yes' : 'no'}
+                    >
+                      <button
+                        type="button"
+                        className="strip__toggle"
+                        onClick={() => setAuthoringOpen((open) => !open)}
+                        aria-expanded={authoringOpen}
+                        data-hint="Place, store and export views. Authoring build only."
+                        title="Place a probe, store it as a view, and take the file away. This strip is a placeholder home: the approved design has no drawing for the authoring surface yet."
+                        data-testid="authoring-strip-toggle"
+                      >
+                        <span className="strip__caret" aria-hidden="true">
+                          {authoringOpen ? '▾' : '▸'}
+                        </span>
+                        <span className="gut">Authoring</span>
+                        {!authoringOpen && (
+                          <span className="val strip__summary">
+                            place · store · file — no drawn home yet
+                          </span>
+                        )}
+                      </button>
+
+                      {authoringOpen && (
+                        <AuthoringControls
+                          packId={pack.meta.id}
+                          packVersion={pack.meta.pack_version}
+                          packSchemaVersion={pack.meta.schema_version}
+                          seeds={authoringSeeds}
+                          template={view
+                            ? { fan: view.probe.fan, display: view.probe.display }
+                            : undefined}
+                          standoffOverrideMm={pack.interaction?.authoring_standoff_mm}
+                          activeSlotId={activeSlotId}
+                          onActiveSlotIdChange={setActiveSlotId}
+                          saved={savedSlots}
+                          onStoreChanged={readStore}
+                          readAnchor={() => authoringApi?.readAnchor() ?? null}
+                          currentPose={freePose}
+                          transitioning={viewTransition.active}
+                          ready={authoringApi !== null}
+                          onPreventAutoRotationChange={(prevent) =>
+                            authoringApi?.setPreventAutoRotation(prevent)}
+                          onActivatePose={(pose, identity) =>
+                            authoringApi?.activatePose(pose, identity)}
+                          onShowFullHeart={showFullHeart}
+                          onPose={(pose) => authoringApi?.setWorkingPose(pose)}
+                        />
+                      )}
+                    </section>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+
+          {packState.status === 'ok' && loadedPack !== null && (
+            <Inspector
+              open={inspectorOpen}
+              onToggle={() => setInspectorOpen((open) => !open)}
+              tab={inspectorTab}
+              onChooseTab={setInspectorTab}
+              pack={loadedPack}
+              structuresLive={shownMode === 'explore'}
+              visibility={visibility}
+              onVisibilityChange={setVisibility}
+              view={view}
+              pose={imagingViewActive ? currentPose : null}
+              measured={measured}
               offTrack={offTrack}
-              transitioning={AUTHORING_ENABLED && viewTransition.active}
-              transitionOpacity={AUTHORING_ENABLED ? viewTransition.echoOpacity : 1}
-              workingView={AUTHORING_ENABLED ? workingAuthoringView : null}
-              apexFlipped={apexFlipped}
-              onApexFlip={setApexFlipped}
-              onScrubChange={setScrub}
             />
           )}
         </div>
-
-        {effectiveMode === 'explore' && (
-          <StructurePanel pack={pack} visibility={visibility} onChange={setVisibility} />
-        )}
-        </>
-        );
-      })()}
-
-      <section className="panel" data-testid="pack-status" data-status={packState.status}>
-        <h2>Content pack</h2>
-        {packState.status === 'loading' && <p>Loading…</p>}
-
-        {packState.status === 'error' && (
-          <pre className="panel__error" data-testid="pack-error">
-            {packState.message}
-          </pre>
-        )}
-
-        {packState.status === 'ok' && (
-          <dl className="panel__facts">
-            <div>
-              <dt>Pack</dt>
-              <dd>
-                {packState.loaded.pack.meta.display_name} v{packState.loaded.pack.meta.pack_version}
-              </dd>
-            </div>
-            <div>
-              <dt>Schema</dt>
-              <dd>v{packState.loaded.pack.meta.schema_version} — validated</dd>
-            </div>
-            <div>
-              <dt>Structures</dt>
-              {/* Drawable structures. A group is a name over its children and
-                  counting it here would say the pack has more anatomy in it
-                  than it has. */}
-              <dd>{structureCount(packState.loaded.pack)}</dd>
-            </div>
-            <div>
-              <dt>Views</dt>
-              {/* Counted by FAMILY, not totalled. The total and the picker's
-                  own sentence used to sit on one screen saying "13" and
-                  "twelve", because one counted the ingest reference pose and
-                  the other did not. */}
-              <dd>{describeViewCounts(packState.loaded.pack)}</dd>
-            </div>
-            <div>
-              <dt>Licence</dt>
-              <dd>
-                <a href={packState.loaded.pack.provenance.license_url} rel="noreferrer noopener">
-                  {packState.loaded.pack.provenance.license}
-                </a>
-              </dd>
-            </div>
-            <div>
-              <dt>Vetting</dt>
-              <dd>{packState.loaded.pack.provenance.vetted.status}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
-
-      <footer className="shell__footer">
-        Educational tool. Any echo imagery is <strong>simulated</strong>, not a recording of a
-        patient, and is not for diagnostic use.
-      </footer>
+      </div>
     </main>
-  );
-}
-
-/**
- * The structure list, and ISOLATE as the gesture that makes 86 of them usable.
- *
- * Hiding converges only when there is one thing in the way — the KIT
- * pericardium is exactly that case. Showing one of 86 by hiding 85 never
- * converges at all, so "show me only this" is the primary action here and on
- * the model, and hide is the secondary one for the lid.
- *
- * The tree is the PACK's. This component reads `parent` and renders whatever it
- * finds, including nothing: a pack that declares no hierarchy gets a flat list,
- * which is every pack here but two. There is no anatomical vocabulary in this
- * file.
- */
-function StructurePanel({ pack, visibility, onChange }: {
-  pack: Pack;
-  visibility: Visibility;
-  onChange: (next: Visibility) => void;
-}) {
-  const [query, setQuery] = useState('');
-  const roots = useMemo(() => buildTree(pack), [pack]);
-  const shown = useMemo(() => filterTree(roots, query), [roots, query]);
-  const visible = useMemo(() => visibleIds(roots, visibility), [roots, visibility]);
-  const total = useMemo(
-    () => walk(roots).filter((node) => !node.isGroup).length,
-    [roots],
-  );
-  const matched = useMemo(
-    () => walk(shown).filter((node) => !node.isGroup).length,
-    [shown],
-  );
-
-  const isolatedLabel = visibility.isolated === null
-    ? null
-    : walk(roots).find((node) => node.id === visibility.isolated)?.label ?? null;
-
-  const row = (node: StructureNode) => {
-    const drawable = walk([node]).filter((child) => !child.isGroup);
-    const onScreen = drawable.filter((child) => visible.has(child.id)).length;
-    const isHidden = onScreen === 0;
-    return (
-      <li key={node.id} style={{ paddingInlineStart: `${node.depth * 0.9}rem` }}>
-        <div className="structures__row" data-hidden={isHidden ? 'yes' : 'no'}>
-          <button
-            type="button"
-            className={
-              visibility.isolated === node.id
-                ? 'structures__name structures__name--on'
-                : 'structures__name'
-            }
-            onClick={() => onChange(isolate(visibility, node.id))}
-            title={
-              visibility.isolated === node.id
-                ? 'Showing only this — click again for the whole model'
-                : 'Show only this'
-            }
-            data-testid={`structure-isolate-${node.id}`}
-          >
-            {node.label}
-            {node.isGroup && <span className="structures__count"> · {node.count}</span>}
-            {node.blood_pool && <span className="structures__tag">lumen</span>}
-            {!node.identified && <span className="structures__tag">unidentified</span>}
-          </button>
-          <button
-            type="button"
-            className="structures__eye"
-            aria-pressed={isHidden}
-            onClick={() => onChange(isHidden ? show(visibility, node.id) : hide(visibility, node.id))}
-            title={isHidden ? 'Show' : 'Hide'}
-            data-testid={`structure-hide-${node.id}`}
-          >
-            {isHidden ? 'Show' : 'Hide'}
-          </button>
-        </div>
-        {node.children.length > 0 && <ul>{node.children.map(row)}</ul>}
-      </li>
-    );
-  };
-
-  return (
-    <section className="panel structures" data-testid="structure-panel">
-      <div className="structures__head">
-        <h2>Structures</h2>
-        <span className="structures__total" data-testid="structure-count">
-          {query.trim() === '' ? `${total}` : `${matched} of ${total}`}
-        </span>
-        <button
-          type="button"
-          className="structures__all"
-          disabled={isEverythingVisible(visibility)}
-          onClick={() => onChange(showAll())}
-          data-hint="Bring every structure back."
-          data-testid="structure-show-all"
-        >
-          Show all
-        </button>
-      </div>
-
-      {/* The filter earns its place at 86 rows and costs nothing at two. */}
-      <label
-        className="structures__filter"
-        data-hint="Narrow the list by name. The model does not change."
-      >
-        <span className="visually-hidden">Filter structures</span>
-        <input
-          type="search"
-          value={query}
-          placeholder="Filter…"
-          onChange={(event) => setQuery(event.target.value)}
-          data-hint="Narrow the list by name. The model does not change."
-          data-testid="structure-filter"
-        />
-      </label>
-
-      {isolatedLabel !== null && (
-        <p className="structures__isolated" data-testid="structure-isolated">
-          Showing only <strong>{isolatedLabel}</strong>. Click it again, or empty space on the
-          model, for the whole heart.
-        </p>
-      )}
-
-      <ul className="structures__tree">{shown.map(row)}</ul>
-      {shown.length === 0 && <p className="structures__empty">Nothing matches that.</p>}
-    </section>
-  );
-}
-
-/**
- * The model picker, as a DROPLIST.
- *
- * It was a wall of chips, and at nine registered packs it took about a third of
- * the viewport before the model was reached — `docs/observations.md` entry 28
- * predicted the threshold at ten and it arrived at nine. The structure list now
- * wants that space, and a control whose collapsed height is one row gives it
- * back regardless of how many packs are offered.
- *
- * A native `<select>` rather than a custom menu, for one reason that outranks
- * the styling: hospital desktops are a first-class target, and a native select
- * is keyboard-operable, screen-reader-labelled and touch-friendly on every
- * platform without any of that being re-implemented here. `<optgroup>` keeps the
- * two groups the chips had — labelled and echo-capable against Explore-only —
- * because that distinction decides which modes are even available.
- *
- * What a select cannot show is the per-pack detail the chips carried, so the
- * licence state, the publication state and the one-line summary of the SELECTED
- * pack are stated underneath it. Nothing on this shelf ships, and the one thing
- * worse than that would be not being able to tell which is which while looking
- * at them.
- */
-function PackPicker({ packId, onChoose }: {
-  packId: string;
-  onChoose: (id: string) => void;
-}) {
-  const entries = cataloguedPacks(import.meta.env.PROD);
-  if (entries.length === 0) return null;
-
-  const current = entries.find((entry) => entry.id === packId);
-  const groups: [string, string, CatalogueEntry[]][] = [
-    ['echo', 'Labelled — echo and explore', entries.filter((entry) => entry.kind === 'echo')],
-    ['explore', 'Geometry only — explore', entries.filter((entry) => entry.kind === 'explore')],
-  ];
-
-  /* The tags for whichever pack is showing, wherever it came from. */
-  const detail = (entry: CatalogueEntry) => (
-    <p className="picker__detail" data-testid={`pack-detail-${entry.id}`}>
-      <span
-        className={
-          entry.licenseState === 'confirmed' ? 'picker__tag' : 'picker__tag picker__tag--warn'
-        }
-      >
-        {LICENSE_STATE_LABEL[entry.licenseState]}
-      </span>
-      {!isPublishedPack(entry.id) && (
-        <span
-          className="picker__tag picker__tag--unpublished"
-          data-testid={`pack-unpublished-${entry.id}`}
-        >
-          not published
-        </span>
-      )}
-      {/* Only ever seen in development — the deployed droplist does not offer
-          fixtures at all. Marked rather than merely absent, so nobody debugging
-          mistakes it for anatomy. */}
-      {entry.fixture && <span className="picker__tag picker__tag--warn">engine fixture</span>}
-      {entry.moving && <span className="picker__tag">moves</span>}
-      <span className="picker__summary">{entry.summary}</span>
-    </p>
-  );
-
-  /*
-   * ONE VISIBLE PACK IS A LABEL, NOT AN EMPTY CONTROL.
-   *
-   * This is the deployed state today: exactly one real pack ships, and a
-   * droplist offering a single choice is a control that cannot do anything.
-   * Rendering nothing at all would be worse — the learner would have no idea
-   * which of the models in this repository they were looking at — so it says
-   * which one, and says it in the same place the control will appear the moment
-   * a second pack is published.
-   */
-  if (entries.length === 1) {
-    return (
-      <div className="picker" data-testid="pack-picker" data-picker="single">
-        <p className="picker__single">
-          <span className="picker__label">Model</span>
-          <strong data-testid="pack-only">{entries[0].displayName}</strong>
-        </p>
-        {detail(entries[0])}
-      </div>
-    );
-  }
-
-  return (
-    <div className="picker" data-testid="pack-picker" data-picker="list">
-      <label className="picker__control" data-hint="Which heart model is loaded.">
-        <span className="picker__label">Model</span>
-        <select
-          value={current ? packId : ''}
-          onChange={(event) => onChoose(event.target.value)}
-          data-hint="Which heart model is loaded."
-          data-testid="pack-select"
-        >
-          {/*
-            * `?pack=` can name something the droplist does not offer — either a
-            * withdrawn research pack in development or the engine fixture in a
-            * production artefact. Showing an empty selection would be the
-            * control lying about what is on screen, so the pack names itself
-            * and cannot be chosen.
-            */}
-          {!current && <option value="" disabled>Not in this list — reached by ?pack=</option>}
-          {groups.map(([key, heading, group]) => group.length === 0 ? null : (
-            <optgroup label={heading} key={key} data-testid={`pack-group-${key}`}>
-              {group.map((entry) => (
-                <option key={entry.id} value={entry.id} data-testid={`pack-option-${entry.id}`}>
-                  {entry.displayName}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      {current && detail(current)}
-    </div>
   );
 }

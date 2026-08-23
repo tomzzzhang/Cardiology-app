@@ -126,6 +126,24 @@ interface DimUniforms {
   uBeamDepth: { value: number };
   uBeamSlab: { value: number };
   uBeamDim: { value: number };
+  /**
+   * The tuned pair, as UNIFORMS rather than as literals compiled into the
+   * shader source.
+   *
+   * They were `${DIM_LUMINANCE}` and `${DIM_SATURATION}` interpolated into the
+   * GLSL, which is fine for a constant and impossible for a control: changing
+   * either meant recompiling every patched material. `UI_DESIGN.2026-08-23`
+   * section 5 puts both in Model settings, so they move into the uniform block
+   * with the rest of the beam's state.
+   *
+   * The DEFAULT is unchanged and is still the measured one — see the note above
+   * `DIM_LUMINANCE` for what 60% and 28% guarantee, and
+   * `tests/unit/beamDim.test.ts` for the measurement. A uniform's initial value
+   * is the same claim a literal was; what is new is that a viewer can move it
+   * for their own session.
+   */
+  uBeamDimLuminance: { value: number };
+  uBeamDimSaturation: { value: number };
 }
 
 /**
@@ -145,6 +163,8 @@ export function applyBeamDim(material: THREE.Material): DimUniforms {
     uBeamDepth: { value: 100 },
     uBeamSlab: { value: SLAB_HALF_MM },
     uBeamDim: { value: 0 },
+    uBeamDimLuminance: { value: DIM_LUMINANCE },
+    uBeamDimSaturation: { value: DIM_SATURATION },
   };
 
   material.onBeforeCompile = (shader) => {
@@ -172,7 +192,9 @@ uniform vec3  uBeamNormal;
 uniform float uBeamHalfAngle;
 uniform float uBeamDepth;
 uniform float uBeamSlab;
-uniform float uBeamDim;`,
+uniform float uBeamDim;
+uniform float uBeamDimLuminance;
+uniform float uBeamDimSaturation;`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -196,13 +218,21 @@ if ( uBeamDim > 0.0 ) {
 
   float luma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
   // Saturation first, then luminance: two independent channels, in that order.
-  vec3 dimmed = mix( vec3( luma ), gl_FragColor.rgb, ${DIM_SATURATION.toFixed(2)} ) * ${DIM_LUMINANCE.toFixed(2)};
+  vec3 dimmed = mix( vec3( luma ), gl_FragColor.rgb, uBeamDimSaturation ) * uBeamDimLuminance;
   gl_FragColor.rgb = mix( mix( gl_FragColor.rgb, dimmed, uBeamDim ), gl_FragColor.rgb, crossed );
 }`,
       );
   };
   material.needsUpdate = true;
   return uniforms;
+}
+
+/** Set the dim's tuned pair on a patched material. Defaults to the shipped values. */
+export function setBeamDimTuning(
+  uniforms: DimUniforms, luminance: number, saturation: number,
+): void {
+  uniforms.uBeamDimLuminance.value = Math.min(1, Math.max(0, luminance));
+  uniforms.uBeamDimSaturation.value = Math.min(1, Math.max(0, saturation));
 }
 
 /** Point a patched material's uniforms at the current imaging frame. */

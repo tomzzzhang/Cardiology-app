@@ -30,31 +30,14 @@
  * a modifier ALWAYS zooms, in every mode, and the cutter's modifier-wheel depth
  * control below has to coexist with that.
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Pack, ProbePose } from '../schema/packV0.ts';
 import { frameAt, imagingFrame, poseAt, withApexFlip, type ImagingFrame } from '../echo/probeFrame.ts';
-import {
-  FAN_DEPTH_STEP_CM,
-  NUDGE_DEG,
-  STANDOFF_STEP_MM,
-  movedAlongBeam,
-  nudgedPose,
-  standOffStepAllowed,
-  steppedFanDepth,
-  type ProbeAxis,
-} from './freeProbe.ts';
 import { ProbeIndicator } from './wedge.ts';
 import { StencilCaps, capsAtCut, type CapSource } from './caps.ts';
-import { applyBeamDim, setBeamFrame } from './beamDim.ts';
+import { applyBeamDim, setBeamDimTuning, setBeamFrame } from './beamDim.ts';
 import {
   IDENTITY_TRANSFORM,
   frameToBody,
@@ -92,24 +75,16 @@ import {
   type CutPlaneState,
 } from './cutPlane.ts';
 import { CutPlaneGizmo, HANDLE_IDS, handleDirection, type HandleId } from './planeHandle.ts';
-import {
-  atSweepHome,
-  probeTravelPath,
-  steppedT,
-  sweepHomeT,
-  sweepPositionOf,
-} from './probeControl.ts';
+import { probeTravelPath } from './probeControl.ts';
 import { hitRadiusPx, isCoarsePointer, revealFor, watchPointerClass } from './pointerClass.ts';
 import { projectToScreen, unitsPerPixel } from './screen.ts';
 import { cineIntervalMs, nextCineState } from './cine.ts';
-import { structureColour } from './palette.ts';
+import { BLOOD_POOL_COLOUR, structureColour } from './palette.ts';
 import { AUTHORING_ENABLED } from '../authoring/flag.ts';
 import type { ViewAnchor } from '../authoring/anchor.ts';
-import { seedsFromViews } from '../authoring/slots.ts';
 import { echoDisplayHandoff, viewPoseTransitionStep } from './poseTransition.ts';
-import AuthoringControls, {
-  type AuthoringViewIdentity,
-} from '../authoring/AuthoringControls.tsx';
+import type { AuthoringViewIdentity } from '../authoring/AuthoringControls.tsx';
+import { LIGHTING_PRESETS, tintedColour, type ModelSettings } from './modelSettings.ts';
 
 /**
  * What the cut plane is, stated on screen at all times.
@@ -193,14 +168,16 @@ interface PackViewerProps {
   /** Authoring-only presentation state, lifted so the echo can label and fade it honestly. */
   onViewTransitionChange?: (state: { active: boolean; echoOpacity: number }) => void;
   /**
-   * AUTHORING: the `view_id` a `?view=` link opened, if one did.
+   * How the models themselves are drawn: colour, opacity, lighting, beam dim.
    *
-   * Passed straight through to the selector so it names what is on screen. It
-   * is a SEED and not a command: the pose is already the one the deep link
-   * asked for, on its own saved track, and re-applying it would swap a locked
-   * pose for an identical free one.
+   * Properties of the models, set once, owned by the shell because half of them
+   * apply to both panels. See `src/viewer/modelSettings.ts`.
    */
-  deepLinkViewId?: string;
+  modelSettings: ModelSettings;
+  /** Published when the scene can answer a geometric question, and nulled when it cannot. */
+  onMeasureChange?: (measure: ProbeMeasure | null) => void;
+  /** AUTHORING: published so the shell can render the authoring surface below the stage. */
+  onAuthoringApiChange?: (api: AuthoringViewerApi | null) => void;
   /** Exact saved authoring pose currently shown; null once the probe is changed by hand. */
   onAuthoringWorkingViewChange?: (view: AuthoringViewIdentity | null) => void;
   /**
@@ -255,6 +232,56 @@ const HIGHLIGHT_EMISSIVE = 0x2a2a2a;
 
 
 
+/**
+ * What the shell may measure against the loaded geometry.
+ *
+ * Published rather than reached for. The probe's controls belong to the ECHO
+ * panel now — every probe axis changes the echo image, so the 3D view is the
+ * explanation and not the target — which means the shell owns the pose and the
+ * presses that move it. Two of the bounds on those presses are facts about
+ * geometry only this component has loaded, so it hands out exactly those two
+ * and nothing else.
+ *
+ * Null while there is no scene. A caller with no measurement must not silently
+ * treat that as "allowed" or as "refused"; both callers here take the same
+ * position `freeProbe.ts` already documents — an unmeasurable bound is not a
+ * refusal.
+ */
+export interface ProbeMeasure {
+  /**
+   * Distance from a MODEL-space point to the nearest HEART surface, in pack
+   * units. Heart only, always: this bounds how close a transducer may stand to
+   * tissue, and folding chest geometry in would let a rib decide it.
+   */
+  clearanceMm: (point: readonly [number, number, number]) => number;
+  /**
+   * Distance from a MODEL-space point to the reference chest's SKIN, or null
+   * when no chest is bound. The opposite question to the one above: not how
+   * close the probe may come to tissue, but whether it is on the patient.
+   */
+  skinDistanceMm: (point: readonly [number, number, number]) => number | null;
+}
+
+/**
+ * AUTHORING: what the authoring surface needs from the scene.
+ *
+ * The authoring panel used to be rendered by this component, which is how it
+ * came to be wired to seven of its internals. The approved design puts it below
+ * the stage, outside both panels, so the shell renders it — and the wiring
+ * becomes an interface instead of a closure. Null while there is no scene, for
+ * the same reason as above.
+ */
+export interface AuthoringViewerApi {
+  readAnchor: () => ViewAnchor | null;
+  /** Make a stored pose the working pose, explaining the change with a camera move. */
+  activatePose: (pose: ProbePose, identity: AuthoringViewIdentity) => void;
+  /** The neutral presentation: the model stays, every probe claim leaves. */
+  showFullHeart: () => void;
+  /** Replace only the working pose. A camera-derived placement leaves the camera alone. */
+  setWorkingPose: (pose: ProbePose) => void;
+  setPreventAutoRotation: (prevent: boolean) => void;
+}
+
 interface ViewerApi {
   setFrame: (frame: ImagingFrame) => void;
   setHidden: (hidden: ReadonlySet<string>) => void;
@@ -270,8 +297,14 @@ interface ViewerApi {
   setChestVisible: (on: boolean) => void;
   /** BODY CONTEXT: show or hide one control's groups. */
   setChestGroupVisible: (control: ChestControl, on: boolean) => void;
-  /** BODY CONTEXT: skin shell opacity, 0..1. */
-  setChestSkinOpacity: (opacity: number) => void;
+  /** BODY CONTEXT: how solid one control's groups are drawn, 0..1. */
+  setChestGroupOpacity: (control: ChestControl, opacity: number) => void;
+  /** MODEL SETTINGS: structure brightness, tint, and what a cut face is painted. */
+  setHeartAppearance: (settings: ModelSettings['heart']) => void;
+  /** MODEL SETTINGS: how the fixed rig divides its total, and how bright it is. */
+  setLighting: (settings: ModelSettings['lighting']) => void;
+  /** MODEL SETTINGS: the beam dim's luminance and saturation pair. */
+  setBeamDimTuning: (luminance: number, saturation: number) => void;
   /** BODY CONTEXT: explicitly frame the chest. Never automatic. */
   fitChest: () => void;
   /** BODY CONTEXT: whether the chest loaded, and why not if it did not. */
@@ -313,7 +346,8 @@ export default function PackViewer({
   scrub, viewIndex = 0, hidden, mode = 'echo', frameUrls,
   freePose = null, onScrubChange, onFreePoseChange, onStructureClick, apexFlipped = false,
   imagingActive = true, onImagingActiveChange, isolatedLabel = null,
-  onViewTransitionChange, onAuthoringWorkingViewChange, deepLinkViewId,
+  onViewTransitionChange, onAuthoringWorkingViewChange,
+  modelSettings, onMeasureChange, onAuthoringApiChange,
 }: PackViewerProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   /*
@@ -387,17 +421,20 @@ export default function PackViewer({
    */
   const [ghostCutaway, setGhostCutaway] = useState(true);
   /*
-   * BODY CONTEXT: the reference chest.
+   * BODY CONTEXT: the reference chest, and there is no master toggle for it.
    *
-   * Off by default. The chest is provisional, it is a composite rather than a
-   * patient, and turning it on changes what the app IS on first load — that is
-   * an owner decision, not something the presence of an asset should decide.
+   * Skin, skeleton and lungs ARE the chest. A parent switch would be a fourth
+   * state with no independent meaning — if all three children are off there is
+   * no chest — and a control you have to explain is a control that should not
+   * exist. All three start OFF: the chest is provisional and is a composite
+   * rather than a patient, and turning it on changes what the app IS on first
+   * load, which is an owner decision rather than something the presence of an
+   * asset should settle.
    */
-  const [chestShown, setChestShown] = useState(false);
   const [chestGroups, setChestGroups] = useState<Record<ChestControl, boolean>>({
-    skin: true, skeleton: true, lungs: true,
+    skin: false, skeleton: false, lungs: false,
   });
-  const [skinOpacity, setSkinOpacity] = useState(0.06);
+  const chestShown = chestGroups.skin || chestGroups.skeleton || chestGroups.lungs;
   const [chestFailed, setChestFailed] = useState(false);
   /*
    * AUTHORING: the loaded chest, reachable from render.
@@ -437,6 +474,16 @@ export default function PackViewer({
   onImagingActiveRef.current = onImagingActiveChange;
   const freePoseRef = useRef(freePose);
   freePoseRef.current = freePose;
+  /*
+   * Model settings, read through a ref inside the scene effect.
+   *
+   * Listing them as a dependency would rebuild the scene — a five-megabyte glTF
+   * reload — every time somebody pressed the brightness button. The effects
+   * below push each change into the live scene instead, which is what a
+   * property of a model that is already loaded should cost.
+   */
+  const modelSettingsRef = useRef(modelSettings);
+  modelSettingsRef.current = modelSettings;
   const imagingActiveRef = useRef(imagingActive);
   imagingActiveRef.current = imagingActive;
   const poseTransitioningRef = useRef(false);
@@ -527,7 +574,15 @@ export default function PackViewer({
      * reversible; `docs/build_plan.md` carries the deferred idea of exposing
      * them as a lighting panel rather than fixing them in code.
      */
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2028, 1.0));
+    /*
+     * The rig is held rather than added and forgotten, because Model settings
+     * redistributes it. A preset changes the SPLIT between sky, key and fills;
+     * the intensity multiplies all three; the key offset turns the camera-borne
+     * key about the view axis. None of it is a different rig, which is what
+     * keeps the total near the level the translucent chest was tuned against.
+     */
+    const hemisphere = new THREE.HemisphereLight(0xdfe8ff, 0x1a2028, 1.0);
+    scene.add(hemisphere);
 
     const key = new THREE.DirectionalLight(0xffffff, 1.3);
     key.position.set(0.4, 0.6, 1);
@@ -536,12 +591,33 @@ export default function PackViewer({
     // has to be in the scene even though nothing renders it.
     scene.add(camera);
 
+    const fills: THREE.DirectionalLight[] = [];
     for (const axis of [[1, 0, 0], [-1, 0, 0], [0, 1, 0],
       [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
       const fill = new THREE.DirectionalLight(0xffffff, 0.2);
       fill.position.set(axis[0], axis[1], axis[2]);
       scene.add(fill);
+      fills.push(fill);
     }
+
+    /** The key's rest position, so an offset is measured from it and not compounded. */
+    const KEY_REST = key.position.clone();
+
+    const applyLighting = (settings: ModelSettings['lighting']) => {
+      const preset = LIGHTING_PRESETS[settings.preset] ?? LIGHTING_PRESETS.studio;
+      hemisphere.intensity = preset.hemisphere * settings.intensity;
+      key.intensity = preset.key * settings.intensity;
+      for (const fill of fills) fill.intensity = preset.fill * settings.intensity;
+      // About the view axis, which is `+Z` in camera space, so the key swings
+      // round the rim of the picture rather than toward or away from it.
+      const radians = (settings.keyOffsetDeg * Math.PI) / 180;
+      key.position.set(
+        KEY_REST.x * Math.cos(radians) - KEY_REST.y * Math.sin(radians),
+        KEY_REST.x * Math.sin(radians) + KEY_REST.y * Math.cos(radians),
+        KEY_REST.z,
+      );
+      schedule();
+    };
     const controller = new AbortController();
     let frameHandle = 0;
     let disposed = false;
@@ -565,6 +641,16 @@ export default function PackViewer({
      */
     const cineGeometry: Map<string, THREE.BufferGeometry>[] = [];
     const dimUniforms: ReturnType<typeof applyBeamDim>[] = [];
+    /** Set once the model has loaded, and re-run whenever Model settings change. */
+    let applyHeartAppearance: ((settings: ModelSettings['heart']) => void) | null = null;
+    /**
+     * The one colour every cut face takes in `distinct`.
+     *
+     * Chosen from the derived band `palette.ts` reserves for structures it has
+     * never heard of, for the same reason that band exists: a cut face must not
+     * be able to make a claim about sides by accident.
+     */
+    const CUT_FACE_DISTINCT = 0x8a8f96;
     let probe: ProbeIndicator | null = null;
     let caps: StencilCaps | null = null;
     let gizmo: CutPlaneGizmo | null = null;
@@ -1762,6 +1848,15 @@ export default function PackViewer({
             .map((structure) => [structure.mesh_node as string, structure.id]),
         );
         const capSources: CapSource[] = [];
+        /*
+         * The palette colour each structure started with.
+         *
+         * Brightness and tint are recomputed FROM this rather than applied to
+         * whatever the material currently holds: a multiplier applied to an
+         * already-multiplied colour compounds, and a tint that had already
+         * spent the chroma cannot get it back.
+         */
+        const baseColour = new Map<string, number>();
 
         gltf.scene.traverse((object) => {
           if (!(object instanceof THREE.Mesh)) return;
@@ -1771,6 +1866,7 @@ export default function PackViewer({
           byStructure.set(object.name, object);
           const isPool = bloodPool.has(object.name);
           const colour = structureColour(object.name, isPool, !unidentified.has(object.name));
+          baseColour.set(object.name, colour);
           object.material = new THREE.MeshStandardMaterial({
             // Blood pool reads as lumen, not tissue: translucent and cool, so a
             // cast-shaped pack cannot be mistaken for a wall-shaped one.
@@ -1856,6 +1952,43 @@ export default function PackViewer({
             });
           }
         });
+        /*
+         * HEART APPEARANCE: brightness, tint, and what a cut face is painted.
+         *
+         * All three recompute from the palette colour the structure started
+         * with, so any combination is reachable from any other. The cap colour
+         * follows the surface for `tissue`, takes the blood-pool colour for
+         * `blood` — which is what a cavity reads as on the echo beside it — and
+         * takes one neutral for `distinct`, which says "this is a section" and
+         * nothing about what was cut.
+         */
+        applyHeartAppearance = (settings: ModelSettings['heart']) => {
+          for (const [id, base] of baseColour) {
+            const tinted = tintedColour(base, settings);
+            const object = byStructure.get(id);
+            if (object instanceof THREE.Mesh) {
+              (object.material as THREE.MeshStandardMaterial).color.setHex(tinted);
+            }
+            const ghost = ghostFor.get(id);
+            if (ghost) (ghost.material as THREE.MeshBasicMaterial).color.setHex(tinted);
+            caps?.setColour(id, new THREE.Color(
+              settings.cutFace === 'tissue' ? tinted
+                : settings.cutFace === 'blood' ? tintedColour(BLOOD_POOL_COLOUR, settings)
+                  : tintedColour(CUT_FACE_DISTINCT, settings),
+            ));
+          }
+          schedule();
+        };
+        applyHeartAppearance(modelSettingsRef.current.heart);
+        applyLighting(modelSettingsRef.current.lighting);
+        for (const uniforms of dimUniforms) {
+          setBeamDimTuning(
+            uniforms,
+            modelSettingsRef.current.beamDim.luminance,
+            modelSettingsRef.current.beamDim.saturation,
+          );
+        }
+
         scene.add(bodyRoot);
         modelRoot = gltf.scene;
 
@@ -2193,8 +2326,14 @@ export default function PackViewer({
         chest?.setGroupVisible(control, on);
         schedule();
       },
-      setChestSkinOpacity: (opacity) => {
-        chest?.setSkinOpacity(opacity);
+      setChestGroupOpacity: (control, opacity) => {
+        chest?.setGroupOpacity(control, opacity);
+        schedule();
+      },
+      setHeartAppearance: (settings) => applyHeartAppearance?.(settings),
+      setLighting: (settings) => applyLighting(settings),
+      setBeamDimTuning: (luminance, saturation) => {
+        for (const uniforms of dimUniforms) setBeamDimTuning(uniforms, luminance, saturation);
         schedule();
       },
       fitChest: () => {
@@ -2454,8 +2593,56 @@ export default function PackViewer({
   }, [chestGroups, status, chestShown]);
 
   useEffect(() => {
-    apiRef.current?.setChestSkinOpacity(skinOpacity);
-  }, [skinOpacity, status, chestShown]);
+    for (const [control, opacity] of Object.entries(modelSettings.body)) {
+      apiRef.current?.setChestGroupOpacity(control as ChestControl, opacity);
+    }
+  }, [modelSettings.body, status, chestShown]);
+
+  /**
+   * Entering the imaging presentation sets the cut up for it, however it was
+   * entered.
+   *
+   * `beginAuthoringImaging` did this for the one route that existed when it was
+   * written — an author choosing a view from the droplist while the neutral
+   * full-heart presentation was on screen. Since the shell opens on the pack's
+   * first view, the common route is now the prop arriving true just after
+   * mount, which that function never sees. The panel came up with the cut off
+   * and the cutter free while the design's default screen has an echo-plane cut
+   * open.
+   *
+   * ONCE per scene, and only once the scene is ready: the prop arrives true
+   * while the glTF is still loading, so a plain false-to-true edge would fire
+   * against a viewer that has no cutter yet and never fire again. After that a
+   * deliberate Free plane survives everything, and re-entering the imaging
+   * presentation from the neutral one is `beginAuthoringImaging`'s.
+   */
+  const cutSeededRef = useRef(false);
+  useEffect(() => { cutSeededRef.current = false; }, [gltfUrl, pack]);
+  useEffect(() => {
+    if (cutSeededRef.current) return;
+    if (!imagingActive || mode !== 'echo' || status !== 'ready') return;
+    cutSeededRef.current = true;
+    const adopted = apiRef.current?.setCutterMode('echo');
+    setCutterModeState('echo');
+    if (adopted !== undefined) setCutOffset(adopted);
+    setCutEnabled(true);
+  }, [gltfUrl, imagingActive, mode, pack, status]);
+
+  /* --- model settings: pushed into the live scene, never rebuilding it ---- */
+
+  useEffect(() => {
+    apiRef.current?.setHeartAppearance(modelSettings.heart);
+  }, [modelSettings.heart, status]);
+
+  useEffect(() => {
+    apiRef.current?.setLighting(modelSettings.lighting);
+  }, [modelSettings.lighting, status]);
+
+  useEffect(() => {
+    apiRef.current?.setBeamDimTuning(
+      modelSettings.beamDim.luminance, modelSettings.beamDim.saturation,
+    );
+  }, [modelSettings.beamDim, status]);
 
   /*
    * Whether the context failed, polled once the chest has had a chance to load.
@@ -2573,75 +2760,10 @@ export default function PackViewer({
    * That is the invariant the rest of the app depends on, and it is restored
    * bit for bit rather than approximately.
    */
-  /*
-   * The probe control pad's press-and-hold repeat.
-   *
-   * A press is two degrees, which is small enough to settle a plane with and
-   * far too small to cross a sweep by clicking. Holding repeats it, after a
-   * pause long enough that a deliberate single press does not become two.
-   *
-   * The pose is read from a ref and written back to it as well as through the
-   * callback, so a repeat that fires before React has re-rendered still
-   * compounds from the value the previous repeat produced rather than from a
-   * stale prop.
-   */
-  /**
-   * Whether the probe may still be pressed closer, or lifted further.
-   *
-   * Both stops are expressed as a CLEARANCE from tissue, which is the physical
-   * quantity they are about: the probe must not end up inside the heart, and it
-   * must not be pulled so far that its sector no longer reaches anything. A
-   * bound measured from the authored pose instead would sit inside the heart on
-   * one view and nowhere near it on another, because how far a window stands
-   * off the epicardium differs per view.
-   */
-  const [standOffRoom, setStandOffRoom] = useState({ closer: true, further: true });
-
-  /**
-   * The active authoring slot's pose, published up from the authoring block.
-   *
-   * A plain nullable pose held here rather than a call into the authoring
-   * modules, so the pad — which is learner UI — grows no dependency on a
-   * surface that does not exist in a learner build. With the flag off nothing
-   * ever writes it, it stays null, and the button below it folds away with the
-   * constant.
-   */
-  const [slotPose, setSlotPose] = useState<ProbePose | null>(null);
-  const [slotView, setSlotView] = useState<AuthoringViewIdentity | null>(null);
-  const setActiveAuthoringSlot = useCallback((
-    pose: ProbePose | null,
-    identity: AuthoringViewIdentity | null,
-  ) => {
-    setSlotPose(pose);
-    setSlotView((current) => (
-      current?.label === identity?.label && current?.source === identity?.source
-        ? current
-        : identity
-    ));
-  }, []);
   const setPreventAuthoringAutoRotation = useCallback((prevent: boolean) => {
     if (poseTransitioningRef.current) return;
     preventAuthoringAutoRotationRef.current = prevent;
   }, []);
-
-  /*
-   * AUTHORING: the pack's authored views, reduced to frozen slot seeds.
-   *
-   * Memoised because the authoring block reloads its store when the seeds
-   * change, and a fresh array on every render would reload it on every render.
-   * Folded to a constant empty array with the flag off, which drops the
-   * reference and lets the whole slots module leave the bundle.
-   */
-  const authoringSeeds = useMemo(
-    () => (AUTHORING_ENABLED
-      ? seedsFromViews(pack.views.map((packView) => ({
-        name: packView.name,
-        view_id: packView.view_id,
-        probe: packView.probe,
-      })))
-      : []),
-    [pack],
-  );
 
   // A new model or same-id pack revision cannot inherit presentation state.
   useEffect(() => {
@@ -2728,252 +2850,78 @@ export default function PackViewer({
   };
 
   /**
-   * AUTHORING: when a view transition lands ON the rendered view's own track,
-   * the probe goes back to being LOCKED to it.
+   * The three authoring entry points, held in refs.
    *
-   * Selecting a view publishes its pose as a FREE pose, because a slot pose is
-   * arbitrary in general and the locked probe is pinned to
-   * `frameAt(probe, sweep, t)` by construction. For the common case that is
-   * false in exactly the way that matters: choosing the view the panel is
-   * already rendering hands back the pack's own pose, at the sweep position the
-   * scrubber holds, and the app then treated it as a free pose — so a view
-   * arrived with `Free probe` ticked before anything had been touched, its
-   * sweep slider disabled, and the cutter announcing "Probe unlocked — not a
-   * saved view once moved" about a pose nobody had moved.
+   * The API published to the shell must be stable across renders — it goes into
+   * an effect's dependency list — and these three close over half the
+   * component. A ref refreshed every render is the shape that gives a stable
+   * identity and a current implementation at once.
+   */
+  const setWorkingPose = (pose: ProbePose) => {
+    if (poseTransitioningRef.current) return;
+    beginAuthoringImaging();
+    freePoseRef.current = pose;
+    onAuthoringWorkingViewRef.current?.(null);
+    onFreePoseChange?.(pose);
+  };
+  const activateAuthoringPoseRef = useRef(activateAuthoringPose);
+  activateAuthoringPoseRef.current = activateAuthoringPose;
+  const showFullHeartRef = useRef(showFullHeart);
+  showFullHeartRef.current = showFullHeart;
+  const setWorkingPoseRef = useRef(setWorkingPose);
+  setWorkingPoseRef.current = setWorkingPose;
+
+  /**
+   * What the shell may measure against this geometry, published while there is
+   * a scene to measure.
    *
-   * The test is `sweepPositionOf`, which asks the stronger question: not "is
-   * this the pose at the scrub position the slider happens to hold" but "is
-   * there ANY scrub position that renders this pose". If there is, that is
-   * where the scrubber goes and the probe locks; the answer is verified against
-   * `poseAt` with `hasLeftTrack`, the same predicate the echo panel's own claim
-   * uses, so the two cannot disagree. A pose that differs anywhere — a
-   * different view's window, a local override, an author's own working view —
-   * is not on the track and stays free, which is correct: it really is not this
-   * view.
+   * The probe's controls are the echo panel's now, so the presses that move it
+   * are the shell's, and two of the bounds on those presses are facts about
+   * loaded geometry. Rather than reaching into the scene from outside, the two
+   * questions are handed out as functions and nothing else is.
    *
-   * Keyed on the transition flag alone, so it is the LANDING that is checked
-   * and not every pose the probe passes through. The learner's `Free probe`
-   * checkbox does not raise that flag and is untouched by this.
+   * Keyed on `status` so the shell is told the moment there is something to ask
+   * and the moment there stops being; `apiRef` is a ref and a ref changing is
+   * not a render.
    */
   useEffect(() => {
-    if (!AUTHORING_ENABLED || poseTransitioning) return;
-    const landed = freePoseRef.current;
-    const onScreen = pack.views[viewIndex];
-    if (landed === null || onScreen === undefined) return;
-    const t = sweepPositionOf(landed, onScreen.probe, onScreen.sweep);
-    if (t === null) return;
-    freePoseRef.current = null;
-    onAuthoringWorkingViewRef.current?.(null);
-    onScrubRef.current?.(t);
-    onFreePoseRef.current?.(null);
-  }, [pack, poseTransitioning, viewIndex]);
+    const api = apiRef.current;
+    if (status !== 'ready' || api === null) {
+      onMeasureChange?.(null);
+      return;
+    }
+    const chest = chestRef.current;
+    onMeasureChange?.({
+      clearanceMm: (point) => api.clearanceMm(point),
+      skinDistanceMm: (point) => {
+        if (chest === null) return null;
+        const [x, y, z] = pointToBody(modelToBody, point as [number, number, number]);
+        return chest.distanceToSkinMm(new THREE.Vector3(x, y, z));
+      },
+    });
+    return () => onMeasureChange?.(null);
+  }, [status, skinMeasurable, chestFailed, modelToBody, onMeasureChange]);
 
   /**
-   * Whether one press may move the probe from `from` to `to`.
-   *
-   * The rule itself lives in `freeProbe.ts`, where it can be tested; this is
-   * the measurement it is applied to.
+   * AUTHORING: the same seam for the authoring surface, which the shell now
+   * renders below the stage rather than this component rendering inside its
+   * own control row.
    */
-  const standOffAllowed = (from: ProbePose, to: ProbePose) => {
-    const measure = (pose: ProbePose) =>
-      apiRef.current?.clearanceMm(pose.origin as [number, number, number]);
-    return standOffStepAllowed(measure(from), measure(to));
-  };
-
-  /**
-   * Which of the two stand-off buttons may be pressed from here.
-   *
-   * Measured by asking the SAME question a press asks, of the SAME candidate
-   * poses — not by adding the step to the current clearance and comparing. The
-   * two are not the same number: clearance is the distance to the nearest
-   * surface point, and moving 2 mm along the beam changes it by 2 mm only when
-   * the beam happens to point at that point. A button that is enabled and inert
-   * is worse than one that is disabled, and predicting the answer differently
-   * from the way it is computed is how that happens.
-   */
-  const roomAround = (pose: ProbePose) => ({
-    closer: standOffAllowed(pose, movedAlongBeam(pose, STANDOFF_STEP_MM)),
-    further: standOffAllowed(pose, movedAlongBeam(pose, -STANDOFF_STEP_MM)),
-  });
-
-  /**
-   * Re-measure the room whenever the pose changes, whoever changed it.
-   *
-   * The second half of the same defect. The room used to be recomputed only by
-   * the three places inside this component that move the probe, so a pose
-   * arriving from ANYWHERE else left the two buttons showing the enabled state
-   * they had for a pose that is no longer on screen. That was unreachable while
-   * the pad was the only thing that could set a free pose, and it stopped being
-   * unreachable the moment an anchored pose could arrive from outside.
-   *
-   * Through a ref so the effect depends on the pose and nothing else: the
-   * measurement closes over `apiRef`, which is a ref, and over the component's
-   * own helpers, which are new functions on every render and would otherwise
-   * re-run this on every render.
-   */
-  const roomAroundRef = useRef(roomAround);
-  roomAroundRef.current = roomAround;
-
   useEffect(() => {
-    // Transition frames are presentation-only and arrive every animation
-    // frame. Measuring two nearest-surface scans for each one would stall the
-    // shared camera/echo clock; the exact landing pose is measured below when
-    // the transition flag clears.
-    if (freePose === null || poseTransitioning) return;
-    const next = roomAroundRef.current(freePose);
-    // Same values, same object: a fresh object each time would re-render on
-    // every step of a held button for no change.
-    setStandOffRoom((current) => (
-      current.closer === next.closer && current.further === next.further ? current : next
-    ));
-  }, [freePose, poseTransitioning]);
-
-  /**
-   * Hold the pointer for the duration of a press.
-   *
-   * Capture so that a pointerup off the button still stops the repeat — a
-   * finger that slides off a repeating button and lifts elsewhere would
-   * otherwise leave it running. Guarded because `setPointerCapture` throws for
-   * a pointer id the browser does not consider active, and a throw here would
-   * take the press down with it.
-   */
-  const capturePress = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Nothing to hold on to; the press still works, it just cannot follow a
-      // pointer that leaves the button.
-    }
-  };
-
-  const stopHold = () => {
-    if (!holdRef.current) return;
-    window.clearTimeout(holdRef.current.delay);
-    window.clearInterval(holdRef.current.repeat);
-    holdRef.current = null;
-  };
-
-  useEffect(() => stopHold, []);
-
-  /**
-   * One press of the stand-off pair: slide the probe along its own beam.
-   *
-   * The ONE translation offered, and it is not the one that would be a problem:
-   * sliding the probe ACROSS the chest would claim a different acoustic window,
-   * which is authored content, while sliding it along the beam only changes how
-   * far the transducer stands off the tissue. On this substrate that gap is
-   * empty space anyway — the mesh is heart-only, so there is no skin, fat,
-   * intercostal muscle or pericardium to stand off from, and the pipeline parks
-   * the probe 8 mm clear of the epicardium and says so in the view's landmark.
-   *
-   * Bounded against the pose the view authored, so the probe cannot be pushed
-   * out through the far side of the heart or pulled until the sector reaches
-   * nothing.
-   */
-  const pressStandOff = (sign: -1 | 1) => {
-    if (poseTransitioningRef.current) return;
-    const pose = freePoseRef.current;
-    if (!pose || !view) return;
-    const next = movedAlongBeam(pose, sign * STANDOFF_STEP_MM);
-    if (!standOffAllowed(pose, next)) return;
-    freePoseRef.current = next;
-    onAuthoringWorkingViewRef.current?.(null);
-    onFreePoseChange?.(next);
-    /*
-     * Kept alongside the effect above rather than left to it. A held button
-     * repeats every 55 ms and reads `freePoseRef`, not the prop, so it can
-     * compound faster than React re-renders; this keeps the two buttons'
-     * enabled state in step with the presses that are actually landing.
-     */
-    setStandOffRoom(roomAround(next));
-  };
-
-  /** One authoring-only depth step: resize the sector without moving it. */
-  const pressFanDepth = (sign: -1 | 1) => {
-    if (poseTransitioningRef.current || !AUTHORING_ENABLED) return;
-    const pose = freePoseRef.current;
-    if (!pose) return;
-    const next = steppedFanDepth(pose, sign);
-    if (!next) return;
-    freePoseRef.current = next;
-    onAuthoringWorkingViewRef.current?.(null);
-    onFreePoseChange?.(next);
-  };
-
-  /** One press: step the sweep when the probe is locked, turn it when it is not. */
-  const pressProbe = (axis: ProbeAxis, sign: -1 | 1) => {
-    if (poseTransitioningRef.current) return;
-    const pose = freePoseRef.current;
-    if (pose === null) {
-      // LOCKED: the press writes `t` and nothing else, so the pose it produces
-      // is `frameAt(probe, sweep, t)` by construction and stays on the track.
-      onScrubChange?.(steppedT(scrubRef.current, sign, view?.sweep));
+    if (!AUTHORING_ENABLED) return;
+    if (status !== 'ready') {
+      onAuthoringApiChange?.(null);
       return;
     }
-    const next = nudgedPose(pose, axis, sign * NUDGE_DEG);
-    freePoseRef.current = next;
-    onAuthoringWorkingViewRef.current?.(null);
-    onFreePoseChange?.(next);
-  };
-
-  const beginHold = (step: () => void) => {
-    if (poseTransitioningRef.current) return;
-    stopHold();
-    step();
-    const delay = window.setTimeout(() => {
-      const repeat = window.setInterval(step, 55);
-      if (holdRef.current) holdRef.current.repeat = repeat;
-    }, 320);
-    holdRef.current = { delay, repeat: 0 };
-  };
-
-  const beginPress = (axis: ProbeAxis, sign: -1 | 1) => beginHold(() => pressProbe(axis, sign));
-
-  /**
-   * Put the probe back on the view's saved track, without locking it.
-   *
-   * The same pose the unlock seeds from, so recentring and unlocking afresh are
-   * the same operation — and neither of them merges anything: the free pose is
-   * replaced outright by a pose the pack authored.
-   */
-  const recentreProbe = () => {
-    if (poseTransitioningRef.current) return;
-    if (!view) return;
-    const onTrack = view.sweep ? poseAt(view.probe, view.sweep, scrub) : view.probe;
-    freePoseRef.current = onTrack;
-    onAuthoringWorkingViewRef.current?.(null);
-    onFreePoseChange?.(onTrack);
-  };
-
-  const setProbeFree = (free: boolean) => {
-    if (poseTransitioningRef.current) return;
-    onAuthoringWorkingViewRef.current?.(null);
-    if (!free || !view) {
-      freePoseRef.current = null;
-      onFreePoseChange?.(null);
-      return;
-    }
-    const seeded = view.sweep ? poseAt(view.probe, view.sweep, scrub) : view.probe;
-    freePoseRef.current = seeded;
-    onFreePoseChange?.(seeded);
-  };
-
-  /**
-   * The pad's buttons, in render order.
-   *
-   * The `fan` pair is present in BOTH modes, because it is the same motion
-   * either way: locked it steps along the view's saved sweep, unlocked it turns
-   * the probe about the same axis the sweep turns it about. The other four are
-   * free-probe only — there is no on-track meaning for aiming within the plane
-   * or rolling the probe, so offering them locked would be offering a control
-   * that cannot do anything.
-  */
-  const probeFree = freePose !== null;
-  const canIncreaseFanDepth = freePose !== null && steppedFanDepth(freePose, 1) !== null;
-  const canDecreaseFanDepth = freePose !== null && steppedFanDepth(freePose, -1) !== null;
-  const hasSweep = view?.sweep !== undefined;
-  const padPresent = imagingEchoMode
-    && (probeFree || (hasSweep && onScrubChange !== undefined));
+    onAuthoringApiChange?.({
+      readAnchor: () => apiRef.current?.viewAnchor() ?? null,
+      activatePose: (pose, identity) => activateAuthoringPoseRef.current(pose, identity),
+      showFullHeart: () => showFullHeartRef.current(),
+      setWorkingPose: (pose) => setWorkingPoseRef.current(pose),
+      setPreventAutoRotation: (prevent) => setPreventAuthoringAutoRotation(prevent),
+    });
+    return () => onAuthoringApiChange?.(null);
+  }, [status, onAuthoringApiChange, setPreventAuthoringAutoRotation]);
 
   const chooseCutterMode = (next: CutterMode) => {
     const adopted = apiRef.current?.setCutterMode(next);
@@ -2982,33 +2930,57 @@ export default function PackViewer({
   };
 
   /*
-   * WHAT AM I LOOKING AT — the anatomy panel's own header, matching the echo's.
+   * WHAT AM I LOOKING AT — the CAPTION, and it names the VIEW.
    *
-   * The two panels are read side by side and one of them was titled and the
-   * other was not, which made the model look like an illustration beside a
-   * named image. It names, in order of what the learner is most likely to be
-   * asking: the structure under the pointer, then the one they isolated, then
-   * the model itself.
+   * It used to name the model, which the top bar now carries; a caption that
+   * repeated it spent thirty-two pixels saying the same thing twice. What
+   * belongs here, in order of what the reader is most likely to be asking: the
+   * structure under the pointer, then the one they isolated, then the view on
+   * screen, then — with no view — the model.
    */
   const structureLabel = (id: string | null): string | null =>
     id === null
       ? null
       : pack.meshes.structures.find((structure) => structure.id === id)?.display_label ?? id;
   const hoveredLabel = structureLabel(hoveredId);
-  const title = hoveredLabel ?? isolatedLabel ?? pack.meta.display_name;
+  const viewLabel = imagingActive && view !== undefined
+    ? view.name
+    : `${pack.meta.display_name} — full heart`;
+  const title = hoveredLabel ?? isolatedLabel ?? viewLabel;
   const note = hoveredLabel !== null
     ? 'under the pointer'
-    : isolatedLabel !== null ? 'showing only this' : '3D anatomy';
+    : isolatedLabel !== null ? 'showing only this' : 'anatomy';
+
+  /*
+   * The BODY row dims as a whole when nothing it switches is on.
+   *
+   * There is no master Chest toggle any more. Skin, skeleton and lungs ARE the
+   * chest: if all three are off there is no chest, so a parent control would be
+   * a fourth state with no independent meaning — a control you have to explain.
+   * What the parent was actually doing for `Fit` is done here instead, by the
+   * three children it would have had.
+   */
+  const anyBodyLayer = chestGroups.skin || chestGroups.skeleton || chestGroups.lungs;
+  const bodyAvailable = chestGltfUrl !== null && !chestFailed;
 
   return (
-    <section className="anatomy-panel">
+    <section className="pnl anatomy-panel" data-testid="anatomy-panel">
+      {/*
+        * THE CAPTION. Thirty-two pixels, fixed, and never content-sized.
+        *
+        * Both panels' captions are this height whatever is in them, which is
+        * what puts the two images on the same line. The old pair were sized by
+        * their contents, so a long structure name made one panel's canvas start
+        * lower than the other's — measured at 278 px of drift when the chest
+        * was ticked.
+        */}
       <header className="panel-head anatomy__header">
-        {/* The full name in `title`, because a long derived structure name
-            truncates in a column this wide and the ellipsis must not be the
-            only place it exists. */}
-        <h2 data-testid="anatomy-title" title={title}>{title}</h2>
-        <p className="panel-head__note" data-testid="anatomy-note">{note}</p>
+        {/* The full name in `title`: the caption truncates by design, and the
+            ellipsis must not be the only place the whole name exists. */}
+        <strong data-testid="anatomy-title" title={title}>{title}</strong>
+        <span className="panel-head__note" data-testid="anatomy-note">{note}</span>
       </header>
+
       <div
         className="anatomy"
         ref={hostRef}
@@ -3033,11 +3005,10 @@ export default function PackViewer({
           * would be unusable. What it must not do is let the sector and the
           * echo under it go on looking like an image of something.
           *
-          * Nothing else changes: the sector is still drawn, the echo still
-          * renders, the pose is still saveable. The gate is what stops an
-          * off-skin pose becoming a canon-family view in a pack, and the
-          * archived learner build is what stops it being shown to anyone. This
-          * is only the viewer no longer keeping quiet about it.
+          * It is still on the ANATOMY panel, and section 9 of the approved
+          * design lists that as open: every probe control is on the echo now,
+          * so this sits on the panel you are not looking at while you cause it.
+          * Left where it is rather than moved on a guess.
           */}
         {AUTHORING_ENABLED && offSkinMm !== null && (
           <p
@@ -3053,703 +3024,21 @@ export default function PackViewer({
         )}
 
         {/*
-          * The probe control pad.
+          * The cine strip, over the bottom of the image.
           *
-          * Buttons rather than a drag, because the probe turns about three of
-          * its OWN axes and a drag has two degrees of freedom and no way to say
-          * which one it meant. Each button is a named anatomical motion, which
-          * is also what a learner has to be able to name.
-          *
-          * It sits over the panel rather than under it so the probe and its
-          * effect are in one place, and only the buttons take pointer events —
-          * the rest of the overlay lets a drag through to the camera.
-          */}
-        {status === 'ready' && padPresent && (
-          <div className="probe-pad" data-testid="probe-pad" data-probe-pad={probeFree ? 'free' : 'sweep'}>
-            <p className="probe-pad__title">Probe control</p>
-
-            <div className="probe-pad__controls">
-              {AUTHORING_ENABLED && probeFree && (
-                <div className="probe-depth-rocker" role="group" aria-label="Fan depth">
-                  <button
-                    type="button"
-                    className="probe-depth-rocker__button"
-                    title={`Increase fan depth by ${FAN_DEPTH_STEP_CM} cm`}
-                    aria-label={`Increase fan depth by ${FAN_DEPTH_STEP_CM} cm`}
-                    data-testid="probe-depth-up"
-                    disabled={poseTransitioning || !canIncreaseFanDepth}
-                    onClick={() => pressFanDepth(1)}
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    className="probe-depth-rocker__button"
-                    title={`Decrease fan depth by ${FAN_DEPTH_STEP_CM} cm`}
-                    aria-label={`Decrease fan depth by ${FAN_DEPTH_STEP_CM} cm`}
-                    data-testid="probe-depth-down"
-                    disabled={poseTransitioning || !canDecreaseFanDepth}
-                    onClick={() => pressFanDepth(-1)}
-                  >
-                    ▼
-                  </button>
-                </div>
-              )}
-
-            {/*
-              * One 3x3 grid, laid out as a game controller's d-pad: a fat cross
-              * of five filled cells, with the two roll buttons in the corners
-              * the cross leaves empty. Corners rather than a row of their own,
-              * so adding them costs no height — the pad covers the same amount
-              * of anatomy locked or free.
-              */}
-            <div className={probeFree ? 'probe-pad__grid' : 'probe-pad__grid probe-pad__grid--fan'}>
-              {probeFree && ([[-1, '↺', 'Roll the probe anticlockwise about its beam, turning the imaging plane'],
-                [1, '↻', 'Roll the probe clockwise about its beam, turning the imaging plane'],
-              ] as [-1 | 1, string, string][]).map(([sign, glyph, hint]) => (
-                <button
-                  key={sign}
-                  type="button"
-                  className={`probe-pad__roll probe-pad__roll--${sign > 0 ? 'cw' : 'ccw'}`}
-                  title={hint}
-                  aria-label={hint}
-                  data-testid={`probe-roll-${sign > 0 ? 'cw' : 'ccw'}`}
-                  disabled={poseTransitioning}
-                  onPointerDown={(event) => {
-                    capturePress(event);
-                    beginPress('rotate', sign);
-                  }}
-                  onPointerUp={stopHold}
-                  onPointerCancel={stopHold}
-                >
-                  {glyph}
-                </button>
-              ))}
-
-              {/*
-                * Up and down are the FAN: the plane sweeps through the heart.
-                * Locked, that is a step along the view's own saved sweep; free,
-                * it is the same turn with nothing claiming it is the view.
-                */}
-              <button
-                type="button"
-                className="probe-pad__button probe-pad__button--up"
-                title={probeFree
-                  ? 'Fan the imaging plane through the heart, about the probe\u2019s lateral axis'
-                  : 'Step the sweep forward'}
-                aria-label={probeFree ? 'Fan the imaging plane one way' : 'Step the sweep forward'}
-                data-testid="probe-fan-up"
-                disabled={poseTransitioning}
-                onPointerDown={(event) => {
-                  capturePress(event);
-                  beginPress('fan', 1);
-                }}
-                onPointerUp={stopHold}
-                onPointerCancel={stopHold}
-              >
-                ▲
-              </button>
-
-              {probeFree && (
-                <button
-                  type="button"
-                  className="probe-pad__button probe-pad__button--left"
-                  title="Aim the beam left within the same imaging plane"
-                  aria-label="Aim the beam left within the same imaging plane"
-                  data-testid="probe-aim-left"
-                  disabled={poseTransitioning}
-                  onPointerDown={(event) => {
-                    capturePress(event);
-                    beginPress('aim', -1);
-                  }}
-                  onPointerUp={stopHold}
-                  onPointerCancel={stopHold}
-                >
-                  ◀
-                </button>
-              )}
-
-              {/*
-                * The middle of the cross. It is what makes four arms read as
-                * one control, and when there is a free angle to undo it is also
-                * the way back: it returns the probe to the view's saved track at
-                * the current sweep position, WITHOUT locking it — so a learner
-                * who has turned the probe somewhere unrecognisable can recentre
-                * and carry on rather than having to toggle off and on.
-                *
-                * Locked there is no free angle, so it is a plain cell.
-                */}
-              {/*
-                * AUTHORING takes the centre, in BOTH pad states.
-                *
-                * The brief asked for the centre on the LOCKED pad, and in a
-                * placing session the pad is never locked: anchoring sets a free
-                * pose, so the author is always in the free pad and the button
-                * they actually press is the learner's recentre — which returns
-                * the probe to the VIEW'S TRACK and ignores the slot entirely.
-                * Reported from the app as "save centre didn't save it", because
-                * from the outside that is exactly what it looks like.
-                *
-                * So in authoring the centre always means the active slot. For a
-                * standard slot with no override that IS the pack's authored
-                * pose, so nothing is taken away; the two differ only once the
-                * author has overridden the slot or selected a custom one, which
-                * is precisely when the slot is the thing they meant.
-                */}
-              {AUTHORING_ENABLED ? (
-                /*
-                 * AUTHORING: the locked pad's dead centre cell becomes the way
-                 * back to the active slot.
-                 *
-                 * The restore is EXACT — `restoredPose` hands back a clone of
-                 * the stored value and the pose is REPLACED, never merged, the
-                 * same rule re-locking the free probe follows. A restore that
-                 * merged would leave a position that is nearly the saved one,
-                 * and "nearly" is not a position anybody saved.
-                 *
-                 * It unlocks the probe as a side effect, and it has to: a
-                 * saved slot is an arbitrary pose, and the locked probe is
-                 * pinned to `frameAt(probe, sweep, t)` by construction. The
-                 * echo panel then withdraws the view's name, which is correct
-                 * — it is not that view until the pose is put back in the pack.
-                 */
-                /*
-                 * ALWAYS rendered in authoring, disabled when there is nothing
-                 * to recall.
-                 *
-                 * It used to render only when the selected view held a pose, so
-                 * selecting an empty canon view — which is most of them on a
-                 * pack that has just been opened — made the centre of the pad
-                 * disappear. Reported as "the centre d-pad button is gone". A
-                 * control that comes and goes is one you have to re-find; a
-                 * disabled one that says why is not.
-                 */
-                <button
-                  type="button"
-                  className="probe-pad__core probe-pad__core--reset"
-                  disabled={status !== 'ready' || slotPose === null || slotView === null
-                    || poseTransitioning}
-                  title={slotPose === null
-                    ? 'Nothing is stored for the selected view yet. Place the probe and save it.'
-                    : 'Recall: put the probe back exactly where the selected view has it'}
-                  aria-label="Recall the probe to the selected view"
-                  data-testid="probe-restore-slot"
-                  onClick={() => {
-                    if (slotPose === null || slotView === null) return;
-                    activateAuthoringPose(slotPose, slotView);
-                  }}
-                >
-                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
-                </button>
-              ) : probeFree ? (
-                <button
-                  type="button"
-                  className="probe-pad__core probe-pad__core--reset"
-                  title="Recentre: put the probe back on this view's saved track, still unlocked"
-                  aria-label="Recentre the probe on this view's saved track"
-                  data-testid="probe-recentre"
-                  onClick={recentreProbe}
-                >
-                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
-                </button>
-              ) : (
-                /*
-                 * LOCKED, and it is a home button rather than a dead cell.
-                 *
-                 * It was a `<span>`: the middle of the cross existed only to
-                 * make four arms read as one control, and the learner's pad
-                 * therefore had no way back from a scrub except pressing the
-                 * opposite arrow the same number of times. The fan buttons step
-                 * the sweep, so the centre returns it to the view's own
-                 * REFERENCE position — the middle, not the start, because a
-                 * sweep runs from one extreme to the other through the view.
-                 * The same meaning the free pad's centre already has, which is
-                 * "put me back where this view puts me".
-                 *
-                 * Disabled at the start rather than hidden, so the pad does not
-                 * change shape under the hand and the control says what it
-                 * would do before it can do it.
-                 */
-                <button
-                  type="button"
-                  className="probe-pad__core probe-pad__core--reset"
-                  disabled={atSweepHome(scrub, view?.sweep)}
-                  title={atSweepHome(scrub, view?.sweep)
-                    ? 'The sweep is already at this view\u2019s reference position'
-                    : 'Back to this view\u2019s reference position on its sweep'}
-                  aria-label="Back to this view's reference position on its sweep"
-                  data-testid="probe-home"
-                  onClick={() => onScrubChange?.(sweepHomeT(view?.sweep))}
-                >
-                  <span className="probe-pad__dot" aria-hidden="true">{'\u2316'}</span>
-                </button>
-              )}
-
-              {probeFree && (
-                <button
-                  type="button"
-                  className="probe-pad__button probe-pad__button--right"
-                  title="Aim the beam right within the same imaging plane"
-                  aria-label="Aim the beam right within the same imaging plane"
-                  data-testid="probe-aim-right"
-                  disabled={poseTransitioning}
-                  onPointerDown={(event) => {
-                    capturePress(event);
-                    beginPress('aim', 1);
-                  }}
-                  onPointerUp={stopHold}
-                  onPointerCancel={stopHold}
-                >
-                  ▶
-                </button>
-              )}
-
-              {/*
-                * Stand-off: press the probe in, or lift it away.
-                *
-                * These carried ONE character, `⌃`, mirrored by a CSS
-                * `scaleY(-1)`, on the argument that two arrowhead glyphs have
-                * different metrics and would not look like a pair. The pair
-                * looked exact and read as identical: at 0.72 rem a chevron over
-                * a rule and a chevron under one are the same small mark twice,
-                * and the button that presses a transducer into a patient is not
-                * a place to be subtle. Reported as "press and lift render the
-                * same glyph".
-                *
-                * They are now the arrows the approved design uses for its Lift
-                * tier — down for press in, up for lift away — with the rule kept
-                * as the tissue the gap is measured against. The screen-direction
-                * objection stands and is answered by the rule rather than by the
-                * arrow: the mark is about the gap closing or opening, and the
-                * `title` names the motion in words either way.
-                */}
-              {probeFree && ([[1, 'closer', 'Press the probe closer to the tissue'],
-                [-1, 'further', 'Lift the probe away from the tissue'],
-              ] as [-1 | 1, 'closer' | 'further', string][]).map(([sign, key, hint]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`probe-pad__roll probe-pad__roll--${key}`}
-                  disabled={poseTransitioning || !standOffRoom[key]}
-                  title={`${hint}. The only translation offered — it changes the stand-off, not the window, and it stops before the probe reaches tissue.`}
-                  aria-label={hint}
-                  data-testid={`probe-${key}`}
-                  onPointerDown={(event) => {
-                    capturePress(event);
-                    beginHold(() => pressStandOff(sign));
-                  }}
-                  onPointerUp={stopHold}
-                  onPointerCancel={stopHold}
-                >
-                  <span className={`probe-pad__gap probe-pad__gap--${key}`} aria-hidden="true">
-                    {key === 'closer' ? '\u2193' : '\u2191'}
-                  </span>
-                </button>
-              ))}
-
-              <button
-                type="button"
-                className="probe-pad__button probe-pad__button--down"
-                title={probeFree
-                  ? 'Fan the imaging plane the other way, about the probe\u2019s lateral axis'
-                  : 'Step the sweep back'}
-                aria-label={probeFree ? 'Fan the imaging plane the other way' : 'Step the sweep back'}
-                data-testid="probe-fan-down"
-                disabled={poseTransitioning}
-                onPointerDown={(event) => {
-                  capturePress(event);
-                  beginPress('fan', -1);
-                }}
-                onPointerUp={stopHold}
-                onPointerCancel={stopHold}
-              >
-                ▼
-              </button>
-            </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {status === 'ready' && (
-        <>
-        {/*
-          * What the cut plane IS, named on screen at all times.
-          *
-          * This replaces both the drag-target selector and the one-shot align
-          * button. There is no state a learner has to have set before a drag
-          * does what they meant — the handles say what is grabbable — and the
-          * relationship to the view is a live mode rather than a claim that
-          * silently decays the first time the plane is nudged.
-          */}
-        <div className="cutter-mode" data-testid="cutter-mode">
-          {imagingEchoMode ? (
-            <div role="radiogroup" aria-label="What the cut plane follows" className="cutter-mode__group">
-              {([
-                ['echo', 'Echo plane', "Follows this view's imaging plane as the sweep scrubs"],
-                ['free', 'Free', 'Yours to turn. Claims no relationship to the view'],
-              ] as [CutterMode, string, string][]).map(([value, label, hint]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={cutterMode === value}
-                  className={
-                    cutterMode === value
-                      ? 'cutter-mode__button cutter-mode__button--on'
-                      : 'cutter-mode__button'
-                  }
-                  onClick={() => chooseCutterMode(value)}
-                  title={hint}
-                  data-testid={`cutter-mode-${value}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span className="cutter-mode__button cutter-mode__button--on">Free</span>
-          )}
-          {/*
-            * Unlocking the probe is the one learner-reachable way off the saved
-            * sweep track, and it is an explicit owner decision rather than a
-            * drift. It is paid for by LABELLING: while it is on, the echo panel
-            * withdraws the view's name and its draft flag and says the plane is
-            * unvetted. Nothing here writes to `views[]` — the free pose is
-            * runtime state and dies with the session.
-            */}
-          {imagingEchoMode && onFreePoseChange && view?.sweep && (
-            <label className="cutter__toggle" title="Turn the probe by hand with the control pad, off this view's saved sweep. The echo then stops claiming to be this view.">
-              <input
-                type="checkbox"
-                checked={freePose !== null}
-                onChange={(event) => setProbeFree(event.target.checked)}
-                disabled={poseTransitioning}
-                data-testid="probe-free"
-              />
-              Free probe
-            </label>
-          )}
-
-          <span className="cutter-mode__state" data-testid="cutter-mode-state">
-            {/*
-              * Kept to one short line each. These sit above the control row, so
-              * a string long enough to wrap pushes every control below it down
-              * the moment a mode is toggled — and a control that moves under
-              * the hand is a control you have to re-find. The detail these used
-              * to carry is in the buttons' own titles, where it does not cost
-              * layout.
-              */}
-            {!echoMode
-              ? 'Explore — no probe, so the cut is free.'
-              : !imagingActive
-                ? 'Full heart — no probe view selected.'
-              : freePose !== null
-                ? 'Probe unlocked — not a saved view once moved.'
-                : cutterMode === 'echo'
-                  ? "Cut follows the view's imaging plane."
-                  : 'Free cut — no relationship to the view claimed.'}
-          </span>
-        </div>
-
-        <div className="cutter" data-testid="cutter-controls">
-          <label className="cutter__toggle" data-hint="Cut the model open on the plane.">
-            <input
-              type="checkbox"
-              checked={cutEnabled}
-              onChange={(event) => setCutEnabled(event.target.checked)}
-              data-testid="cut-enabled"
-            />
-            Cut
-          </label>
-
-          {/*
-            * The readout, and no slider.
-            *
-            * The depth arrow in the scene replaced it. A slider is a fine
-            * control for a number and a poor one for a plane: it sits outside
-            * the picture, so the learner has to look away from the thing they
-            * are moving, and its travel means nothing in the scene. The arrow
-            * is in the picture and tracks the hand at 1:1. Shift-wheel still
-            * works, and the readout is still the one value all of them write.
-            *
-            * What this costs is keyboard reach — a range input is operable
-            * without a pointer and a 3D drag is not. Logged in
-            * `docs/observations.md` rather than traded away silently.
-            */}
-          <output className="cutter__readout" data-testid="cut-readout">
-            {depthLocked ? 'on echo plane' : `${cutOffset.toFixed(1)} ${pack.meshes.units}`}
-          </output>
-
-          {/*
-            * The removed half, put back as a faint shell. A toggle rather than
-            * always-on: the point of a cut is to see inside it, and a ghost is
-            * one more thing between the eye and the cut face — but read against
-            * the whole heart it came out of, a section says more.
-            */}
-          <label
-            className="cutter__toggle"
-            data-hint="Draw the half the cut removes as a faint shell."
-          >
-            <input
-              type="checkbox"
-              checked={ghostCutaway}
-              onChange={(event) => setGhostCutaway(event.target.checked)}
-              disabled={!cutEnabled}
-              data-testid="ghost-cutaway"
-            />
-            Ghost
-          </label>
-
-          {imagingEchoMode && (
-            <label
-              className="cutter__toggle"
-              data-hint="Dim the tissue the beam does not reach."
-            >
-              <input
-                type="checkbox"
-                checked={beamDim}
-                onChange={(event) => setBeamDim(event.target.checked)}
-                data-testid="beam-dim"
-              />
-              Beam
-            </label>
-          )}
-
-          {/*
-            * BODY CONTEXT: the reference chest.
-            *
-            * PROVISIONAL, and reversible in one line each: a master toggle, one
-            * per display group, an opacity for the skin shell, and an EXPLICIT
-            * fit. The fit is a button rather than an automatic reframe because
-            * the heart is the subject — a chest that pulled the camera back on
-            * its own would decide, every time it loaded, that the scenery
-            * matters more than the anatomy.
-            *
-            * Absent entirely when no chest is bound, rather than shown disabled:
-            * a greyed-out control for a thing that does not exist for this pack
-            * is a puzzle, not an affordance.
-            */}
-          {chestGltfUrl && chestFailed && (
-            <p className="viewer__context-warning" data-testid="chest-failed">
-              The reference chest could not be loaded, so the heart is shown without it.
-              Everything else on this screen is unaffected.
-            </p>
-          )}
-
-          {chestGltfUrl && !chestFailed && (
-            <>
-              <label
-                className="cutter__toggle"
-                data-hint="Show the registered adult reference chest around the heart."
-              >
-                <input
-                  type="checkbox"
-                  checked={chestShown}
-                  onChange={(event) => setChestShown(event.target.checked)}
-                  data-testid="chest-show"
-                />
-                Chest
-              </label>
-
-              {chestShown && (
-                <>
-                  {(['skin', 'skeleton', 'lungs'] as ChestControl[]).map((control) => (
-                    <label
-                      key={control}
-                      className="cutter__toggle cutter__toggle--sub"
-                      data-hint={`Show the ${control} of the reference chest.`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={chestGroups[control]}
-                        onChange={(event) => setChestGroups((previous) => ({
-                          ...previous, [control]: event.target.checked,
-                        }))}
-                        data-testid={`chest-${control}`}
-                      />
-                      {control === 'skin' ? 'Skin'
-                        : control === 'skeleton' ? 'Skeleton' : 'Lungs'}
-                    </label>
-                  ))}
-
-                  <label
-                    className="cutter__toggle cutter__toggle--sub"
-                    data-hint="How solid the skin shell is drawn."
-                  >
-                    Skin opacity
-                    <input
-                      type="range"
-                      min={0}
-                      max={0.6}
-                      step={0.02}
-                      value={skinOpacity}
-                      onChange={(event) => setSkinOpacity(Number(event.target.value))}
-                      disabled={!chestGroups.skin}
-                      data-testid="chest-skin-opacity"
-                      className="cutter__slider cutter__slider--short"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    className="viewer__button"
-                    onClick={() => apiRef.current?.fitChest()}
-                    data-testid="chest-fit"
-                    title="Frame the whole chest. Reset returns to the heart."
-                  >
-                    Fit chest
-                  </button>
-                </>
-              )}
-            </>
-          )}
-
-          {/*
-            * WHICH WAY IS UP. Echo only, off by default.
-            *
-            * Trackball orbit is the default everywhere and the only option in
-            * Explore, where free inspection is the point and the turntable was
-            * removed because it could not reach every angle. Here, which way is
-            * up is diagnostic rather than cosmetic, so holding the heart's own
-            * long axis vertical is offered — as an option, not as the
-            * behaviour, because the reason the turntable went is still true.
-            *
-            * The axis is BODY +Z (superior) since 2026-08-21. It used to be the
-            * pack's declared up, repointable by saving an apical four-chamber;
-            * a view does not get to say which way a patient's head is.
-            */}
-          {echoMode && (
-            <label
-              className="cutter__toggle"
-              title="Hold body up (+Z, superior) vertical while orbiting"
-            >
-              <input
-                type="checkbox"
-                checked={horizonLock}
-                onChange={(event) => setHorizonLock(event.target.checked)}
-                disabled={poseTransitioning}
-                data-testid="horizon-lock"
-              />
-              Level
-            </label>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCutFlipped((value) => !value)}
-            disabled={!cutEnabled}
-            data-hint="Swap which half of the model the cut removes."
-            data-testid="cut-flip"
-          >
-            Reverse
-          </button>
-
-          {/*
-            * CAMERA ONLY. It turns the model to face the echo's imaging plane
-            * and does not touch the wedge, the selected view, or anything in
-            * the pack — the free cutter keeps its `{N, s}` and `views[]` is not
-            * written to at all. `contracts/README.md`: the two objects may
-            * coincide visually and never merge.
-            */}
-          {imagingEchoMode && (view !== undefined || freePose !== null) && (
-            <button
-              type="button"
-              onClick={() => {
-                /*
-                 * The frame ON SCREEN, not the one the pack authored.
-                 *
-                 * It read `view.probe` unconditionally, so the one button whose
-                 * whole job is agreement between the two panels turned the model
-                 * to face a plane that was not being imaged the moment the probe
-                 * was unlocked — and did nothing at all on a pack with no views,
-                 * which in an authoring build is where a placed pose most needs
-                 * looking at. Same rule as the wedge and the echo: whatever is
-                 * driving the image is what this faces.
-                 */
-                const frame = freePose !== null
-                  ? imagingFrame(freePose)
-                  : view
-                    ? frameAt(view.probe, view.sweep, scrub)
-                    : null;
-                if (frame) {
-                  apiRef.current?.matchEchoOrientation(withApexFlip(frame, apexFlipped));
-                }
-              }}
-              title="Turn the model to face the echo's imaging plane. Camera only."
-              data-testid="match-echo"
-            >
-              Match echo
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setCutOffset(cutterMode === 'echo' ? 0 : (pack.interaction?.free_cut?.offset ?? 0));
-              apiRef.current?.resetCutPlane();
-              apiRef.current?.resetCamera();
-              setCutFlipped(apiRef.current?.cutShouldFaceCamera() ?? false);
-            }}
-            data-hint="Camera and cut plane back to their defaults."
-            data-testid="cut-reset"
-          >
-            Reset
-          </button>
-        </div>
-
-        {/*
-          * AUTHORING. Behind a build-time literal, so with the flag off this
-          * folds to `false` and the module reference goes with it — there is no
-          * disabled control in a learner build, and no module either.
-          *
-          * It sits with the other buttons rather than inside the probe pad,
-          * which is deliberate: its destructive control writes over a saved
-          * slot, and a destructive control must not be adjacent to buttons that
-          * are pressed repeatedly.
-          */}
-        {AUTHORING_ENABLED && (
-          <AuthoringControls
-            packId={pack.meta.id}
-            packVersion={pack.meta.pack_version}
-            packSchemaVersion={pack.meta.schema_version}
-            seeds={authoringSeeds}
-            template={view ? { fan: view.probe.fan, display: view.probe.display } : undefined}
-            standoffOverrideMm={pack.interaction?.authoring_standoff_mm}
-            deepLinkViewId={deepLinkViewId}
-            readAnchor={() => apiRef.current?.viewAnchor() ?? null}
-            currentPose={freePose}
-            transitioning={poseTransitioning}
-            ready={status === 'ready'}
-            onPreventAutoRotationChange={setPreventAuthoringAutoRotation}
-            onActivatePose={activateAuthoringPose}
-            onShowFullHeart={showFullHeart}
-            onPose={(pose) => {
-              if (poseTransitioningRef.current) return;
-              beginAuthoringImaging();
-              freePoseRef.current = pose;
-              onAuthoringWorkingViewRef.current?.(null);
-              onFreePoseChange?.(pose);
-            }}
-            onActiveSlotPose={setActiveAuthoringSlot}
-          />
-        )}
-
-        {/*
-          * The cine row: a SEPARATE control from the sweep scrubber, on a
-          * separate axis.
-          *
-          * The scrubber moves a probe over a static heart. This moves the heart
-          * and has no probe in it. Sharing one slider between them would make
-          * one number mean two different things, and the meaning would change
-          * under the learner as they switched modes.
+          * Section 7's fourth unplaced control. It renders only for a pack with
+          * `meshes.keyframes` and no published pack has any, so it is the
+          * lowest-priority of the four; an overlay strip is where the design
+          * proposes it and it costs the shelf nothing.
           */}
         {cineAvailable && cineCount > 1 && (
           <div className="cine" data-testid="cine-controls">
             <button
               type="button"
+              className="chip chip--small"
               onClick={() => setCinePlaying((playing) => !playing)}
               disabled={!cineReady}
+              data-hint="Play the cardiac phase frames this pack carries."
               title={
                 cineReady
                   ? keyframes?.loop
@@ -3763,8 +3052,8 @@ export default function PackViewer({
               {cinePlaying ? 'Pause' : 'Play'}
             </button>
 
-            <label className="cine__scrub">
-              <span className="cine__label">Frame</span>
+            <label className="cine__scrub" data-hint="Which geometry frame is shown.">
+              <span className="visually-hidden">Cardiac phase</span>
               <input
                 type="range"
                 min={0}
@@ -3777,30 +3066,279 @@ export default function PackViewer({
                   setCineFrame(Number(event.target.value));
                 }}
                 aria-label="Cardiac phase — which geometry frame is shown"
+                data-hint="Which geometry frame is shown."
                 data-testid="cine-scrub"
               />
             </label>
 
-            <output className="cine__readout" data-testid="cine-readout">
+            <output className="cine__readout num" data-testid="cine-readout">
               {cineReady
                 ? `${cineFrame + 1}/${cineCount} · ${keyframes?.frames[cineFrame]?.label ?? ''}`
                 : `loading ${cineCount} frames…`}
             </output>
 
-            {/*
-              * What the motion is and is not, on screen rather than in a
-              * tooltip. A learner watching a heart move will read it as a
-              * recording of a beat unless told otherwise, and this one is half
-              * a beat with no stated rate.
-              */}
+            {/* What the motion is and is not, on screen rather than in a
+                tooltip. A learner watching a heart move will read it as a
+                recording of a beat unless told otherwise, and this one is half
+                a beat with no stated rate. */}
             <span className="cine__note">
               {keyframes?.coverage}
               {keyframes?.fps === undefined && ' · no rate stated by the source'}
             </span>
           </div>
         )}
-        </>
-      )}
+      </div>
+
+      {/*
+        * THE SHELF. A hundred and twenty pixels, three fixed rows, identical in
+        * height to the echo panel's two.
+        *
+        * Grouped by what the controls DO rather than by when they were added.
+        * The rule the rows exist to keep: no conditional control ever shares a
+        * wrap line with one that is always present. Ticking Chest used to move
+        * `Level` 278 px left and 74 px down and grow the page by 37; a group
+        * that can be switched off now keeps its space and dims.
+        */}
+      <div className="shelf" data-testid="anatomy-shelf">
+        <div className="row" data-testid="row-cut">
+          <span className="gut">Cut</span>
+          <label
+            className="chip"
+            data-hint="Cut the model open on the plane."
+            title="Cut the model open on the plane."
+          >
+            <input
+              type="checkbox"
+              className="box"
+              checked={cutEnabled}
+              onChange={(event) => setCutEnabled(event.target.checked)}
+              data-testid="cut-enabled"
+            />
+            Cut
+          </label>
+
+          {/* The readout, and no slider: the depth arrow in the scene replaced
+              it. A slider is a fine control for a number and a poor one for a
+              plane — it sits outside the picture, so the reader has to look
+              away from the thing they are moving. Shift-wheel still works, and
+              this is the one value all of them write. */}
+          <output
+            className="val val--fixed num"
+            title={depthLocked
+              ? 'The cut IS the imaging plane in Echo plane mode, so there is no depth to choose.'
+              : 'How far the cut plane sits from the pivot, along its own normal.'}
+            data-testid="cut-readout"
+          >
+            {depthLocked ? 'echo plane' : `${cutOffset.toFixed(1)} ${pack.meshes.units}`}
+          </output>
+
+          <label
+            className={cutEnabled ? 'chip' : 'chip chip--off'}
+            data-hint="Draw the half the cut removes as a faint shell."
+            title="Draw the half the cut removes as a faint shell."
+          >
+            <input
+              type="checkbox"
+              className="box"
+              checked={ghostCutaway}
+              onChange={(event) => setGhostCutaway(event.target.checked)}
+              disabled={!cutEnabled}
+              data-testid="ghost-cutaway"
+            />
+            Ghost
+          </label>
+
+          <button
+            type="button"
+            className={cutEnabled ? 'chip' : 'chip chip--off'}
+            onClick={() => setCutFlipped((value) => !value)}
+            disabled={!cutEnabled}
+            data-hint="Swap which half of the model the cut removes."
+            title="Swap which half of the model the cut removes."
+            data-testid="cut-flip"
+          >
+            Reverse
+          </button>
+
+          {/*
+            * WHAT THE PLANE FOLLOWS, as a two-state chip.
+            *
+            * Section 7 lists `cutter-mode` among the four controls the design
+            * has no home for, and proposes exactly this. It is a cut control:
+            * `Echo plane` holds the plane on the view's imaging plane as the
+            * sweep scrubs, `Free` claims no relationship to the view at all,
+            * and the distinction has to be readable at all times rather than
+            * inferred from a plane that silently stopped following.
+            *
+            * In Explore there is no probe to follow, so the chip states the one
+            * mode there is instead of offering a choice that has no second.
+            */}
+          {imagingEchoMode ? (
+            <button
+              type="button"
+              className={cutterMode === 'echo' ? 'chip chip--on' : 'chip'}
+              onClick={() => chooseCutterMode(cutterMode === 'echo' ? 'free' : 'echo')}
+              data-hint={cutterMode === 'echo'
+                ? "The cut follows this view's imaging plane as the sweep scrubs."
+                : 'The cut is yours to turn, and claims no relationship to the view.'}
+              title={cutterMode === 'echo'
+                ? "Echo plane: the cut follows this view's imaging plane as the sweep scrubs. "
+                  + 'Press for a free plane.'
+                : 'Free: the plane is yours to turn and claims no relationship to the view. '
+                  + "Press to follow the view's imaging plane."}
+              data-testid="cutter-mode"
+              data-mode={cutterMode}
+            >
+              {cutterMode === 'echo' ? 'Echo plane' : 'Free plane'}
+            </button>
+          ) : (
+            <span
+              className="chip chip--off"
+              data-testid="cutter-mode"
+              data-mode="free"
+              title="Explore has no probe, so there is no imaging plane to follow."
+              data-hint="Explore has no probe, so the cut is free."
+            >
+              Free plane
+            </span>
+          )}
+        </div>
+
+        <div className="row row--sub" data-testid="row-body">
+          <span className={anyBodyLayer ? 'gut' : 'gut gut--off'}>Body</span>
+
+          {bodyAvailable ? (
+            <>
+              {(['skin', 'skeleton', 'lungs'] as ChestControl[]).map((control) => (
+                <label
+                  key={control}
+                  className="chip"
+                  data-hint={`Draw the reference chest's ${control}.`}
+                  title={`Draw the registered reference chest's ${control} around the heart.`}
+                >
+                  <input
+                    type="checkbox"
+                    className="box"
+                    checked={chestGroups[control]}
+                    onChange={(event) => setChestGroups((previous) => ({
+                      ...previous, [control]: event.target.checked,
+                    }))}
+                    data-testid={`chest-${control}`}
+                  />
+                  {control === 'skin' ? 'Skin' : control === 'skeleton' ? 'Skeleton' : 'Lungs'}
+                </label>
+              ))}
+
+              {/* Dims with the three above it, because there is nothing to fit
+                  when nothing is drawn — and the row label dims with it. */}
+              <button
+                type="button"
+                className={anyBodyLayer ? 'chip' : 'chip chip--off'}
+                onClick={() => apiRef.current?.fitChest()}
+                disabled={!anyBodyLayer}
+                data-hint="Frame the whole chest. Reset view gives the heart back."
+                title="Frame the whole chest. Reset view returns to the heart."
+                data-testid="chest-fit"
+              >
+                Fit
+              </button>
+
+              {!anyBodyLayer && <span className="val">nothing drawn</span>}
+            </>
+          ) : (
+            <span className="val" data-testid="chest-unavailable">
+              {chestFailed
+                ? 'the reference chest could not be loaded'
+                : 'no reference chest is bound to this pack'}
+            </span>
+          )}
+        </div>
+
+        <div className="row" data-testid="row-display">
+          <span className={imagingEchoMode ? 'gut' : 'gut gut--off'}>Display</span>
+
+          <label
+            className={imagingEchoMode ? 'chip' : 'chip chip--off'}
+            data-hint="Dim the tissue the beam does not reach."
+            title="Dim the tissue the beam does not reach."
+          >
+            <input
+              type="checkbox"
+              className="box"
+              checked={beamDim && imagingEchoMode}
+              onChange={(event) => setBeamDim(event.target.checked)}
+              disabled={!imagingEchoMode}
+              data-testid="beam-dim"
+            />
+            Beam
+          </label>
+
+          <label
+            className={echoMode ? 'chip' : 'chip chip--off'}
+            data-hint="Hold body up (+Z, superior) vertical while orbiting."
+            title="Hold body up (+Z, superior) vertical while orbiting"
+          >
+            <input
+              type="checkbox"
+              className="box"
+              checked={horizonLock && echoMode}
+              onChange={(event) => setHorizonLock(event.target.checked)}
+              disabled={!echoMode || poseTransitioning}
+              data-testid="horizon-lock"
+            />
+            Level
+          </label>
+
+          {/* CAMERA ONLY. It turns the model to face the echo's imaging plane
+              and does not touch the wedge, the selected view, or anything in
+              the pack. The frame it faces is the one ON SCREEN, not the one the
+              pack authored: whatever is driving the image is what this faces. */}
+          <button
+            type="button"
+            className={imagingEchoMode && (view !== undefined || freePose !== null)
+              ? 'chip'
+              : 'chip chip--off'}
+            disabled={!imagingEchoMode || (view === undefined && freePose === null)}
+            onClick={() => {
+              const frame = freePose !== null
+                ? imagingFrame(freePose)
+                : view
+                  ? frameAt(view.probe, view.sweep, scrub)
+                  : null;
+              if (frame) apiRef.current?.matchEchoOrientation(withApexFlip(frame, apexFlipped));
+            }}
+            data-hint="Turn the model to face the echo's imaging plane. Camera only."
+            title="Turn the model to face the echo's imaging plane. Camera only."
+            data-testid="match-echo"
+          >
+            Match echo
+          </button>
+
+          {/*
+            * THE ESCAPE HATCH, bottom-right of the shelf.
+            *
+            * Renamed, not moved sideways: its hint has always read "Camera and
+            * cut plane back to their defaults", so `Reset` was understating it.
+            * Whether it should be split into a cut reset and a camera reset is
+            * open (design section 9) and is not decided here.
+            */}
+          <button
+            type="button"
+            className="chip shelf__escape"
+            onClick={() => {
+              setCutOffset(cutterMode === 'echo' ? 0 : (pack.interaction?.free_cut?.offset ?? 0));
+              apiRef.current?.resetCutPlane();
+              apiRef.current?.resetCamera();
+              setCutFlipped(apiRef.current?.cutShouldFaceCamera() ?? false);
+            }}
+            data-hint="Camera and cut plane back to their defaults."
+            title="Camera and cut plane back to their defaults."
+            data-testid="cut-reset"
+          >
+            Reset view
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

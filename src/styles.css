@@ -1,23 +1,61 @@
-:root {
-  /* --- the panel pair's shared metrics -----------------------------------
-     One inset, one vertical rhythm, one control height, used by BOTH panels.
-     Before these there were four different left edges under the two canvases —
-     the anatomy's controls at 16 px, the echo's flip row at 0, its sweep label
-     at 16 and the range input inside it at 18 — and three different row gaps.
-     Each was defensible where it was written and the set of them was not a
-     design. A token is what makes "the same" checkable, and
-     `tests/visual/viewer.spec.ts` checks it. */
-  --panel-inset: 1rem;
-  --panel-row-gap: 0.6rem;
-  --control-h: 1.8rem;
+/*
+ * ONE SKELETON, TWO IDIOMS.
+ *
+ * `UI_DESIGN.2026-08-23` section 1. Caption 32, image flex, shelf 120, every
+ * control 28, panel inset 10, escape hatch bottom-right of each shelf. The
+ * anatomy panel fills its shelf with three label-left rows; the echo panel
+ * fills the same 120 with label-above tiers. Identical metrics, so the two
+ * images end level and the two idioms read as one system rather than as two
+ * control panels that happen to be adjacent.
+ *
+ * The old misalignment came from content-sized captions, contents-sized
+ * shelves, and the echo sliders living in a gutter OUTSIDE the image. All three
+ * are fixed by the tokens below plus moving the sliders inside the image. The
+ * concrete cost that removes: ticking Chest used to move `Level` 278 px left
+ * and 74 px down, move Reverse, Match echo and Reset 148 px right, and grow the
+ * page by 37 px.
+ *
+ * **The rule that must not be broken:** no conditional control ever shares a
+ * wrap line with a control that is always present. A group that can be switched
+ * off keeps its space and dims.
+ */
 
+:root {
+  /* --- the shared skeleton ---------------------------------------------- */
+  --cap-h: 32px;
+  --shelf-h: 120px;
+  --row-h: 40px;
+  --control-h: 28px;
+  --panel-inset: 10px;
+  --band-h: 40px;
+  --strip-h: 34px;
+  --inspector-w: 300px;
+  --rail-w: 26px;
+  --column-w: 1240px;
+
+  /* --- the palette ------------------------------------------------------- */
   --bg: #0d1117;
   --surface: #161b22;
+  --surface-sub: #12171d;
+  --image: #10151b;
   --border: #2b333d;
+  --row-border: #222932;
   --text: #e6edf3;
-  --muted: #9aa7b4;
+  --muted: #7c8ea1;
+  --val: #9aa7b4;
+  --chip-bg: #222a33;
+  --chip-border: #3a4450;
+  --on: #cfe0f2;
+  --good: #7fd1a8;
+  --warn: #d8b271;
+  --warn-bg: #3a2f18;
+  --warn-border: #5a4a28;
+  --bad: #ff7b72;
+  --bad-bg: #3a1f1f;
+  --box-on: #4f8fd9;
+  --band: #2f4a6b;
+  --track: #222a3388;
   --accent: #b85a56;
-  --danger: #ff7b72;
 
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -30,177 +68,587 @@
 
 body {
   margin: 0;
-  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
 }
 
+/* --------------------------------------------------------------------------
+   The shell: one screen, and only the inspector's list scrolls
+   -------------------------------------------------------------------------- */
+
 .shell {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 2.5rem;
-}
-
-.shell__header h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  letter-spacing: -0.01em;
-}
-
-.shell__tagline {
-  margin: 0.25rem 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.viewer {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  height: 100dvh;
   overflow: hidden;
-  background: var(--bg);
 }
 
-.viewer canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.viewer--unavailable {
+.shell__body {
+  flex-grow: 1;
   display: flex;
-  align-items: center;
   justify-content: center;
-  padding: 1.5rem;
-  background: var(--surface);
+  min-height: 0;
+  padding: 12px 0;
 }
 
-.viewer__message {
-  margin: 0;
-  max-width: 34rem;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.9rem;
+/*
+ * The centred column, widened 960 to 1240.
+ *
+ * Today's shell wasted 480 px of gutter in a 1440 window. When the inspector
+ * collapses to its rail the column takes the width back rather than leaving a
+ * hole where the panel was.
+ */
+.shell__inner {
+  width: var(--column-w);
+  max-width: 100%;
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+  align-items: stretch;
 }
 
-.panel {
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--surface);
-  padding: 1rem 1.25rem;
+.shell__inner[data-inspector='shut'] {
+  width: calc(var(--column-w) + 120px);
 }
 
-.panel h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-  color: var(--muted);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.panel__facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 0;
-}
-
-.panel__facts div {
+.shell__column {
+  flex-grow: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 9px;
 }
 
-.panel__facts dt {
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.panel__facts dd {
+.shell__message,
+.shell__refusal {
   margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.panel__facts a {
-  color: var(--accent);
+  color: var(--val);
+  font-size: 0.78rem;
 }
 
 .panel__error {
   margin: 0;
-  color: var(--danger);
+  color: var(--bad);
   font-size: 0.8rem;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.shell__footer {
-  color: var(--muted);
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   The top bar
+
+   One thin bar in place of the header, the tagline, the model picker and the
+   mode switch — roughly 230 px of chrome recovered from a 900 px screen. The
+   non-diagnostic notice takes the empty run in the middle, so `contracts/
+   app-shell.md` rule 4 costs no height.
+   -------------------------------------------------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.topbar__name {
+  font-weight: 700;
+  font-size: 0.92rem;
+  flex: none;
+}
+
+.topbar__pack {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
   font-size: 0.8rem;
-  border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  min-width: 0;
 }
 
-@media (max-width: 40rem) {
-  .viewer {
-    aspect-ratio: 4 / 3;
-  }
+.topbar__pack select {
+  max-width: 22rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
 }
 
-/* --- echo panel (wave 1b) ------------------------------------------------ */
+.topbar__modes {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
 
-.echo {
-  margin: 1.5rem 0;
-  border: 1px solid #26303c;
-  border-radius: 10px;
-  background: #0b0f14;
+.topbar__notice {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__notice strong {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   The shared control idioms
+
+   `chip` for anything pressable, `box` for the state a chip carries, `tab` for
+   a choice among a small set, `vchip` for a view on the band, `step` for a
+   number with two buttons, `gut` for a row or tier label, `val` for a number
+   the app is telling you.
+   -------------------------------------------------------------------------- */
+
+.gut {
+  width: 46px;
+  flex: none;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* A group that can be switched off keeps its space and dims — the label with
+   it, so the row reads as unavailable rather than as merely empty. */
+.gut--off {
+  opacity: 0.45;
+}
+
+.gut--tier {
+  width: auto;
+}
+
+.val {
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--val);
+}
+
+/* Tabular and fixed, so a readout does not jitter its neighbours as the digits
+   change under a drag. */
+.val--fixed {
+  width: 66px;
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.val--good {
+  color: var(--good);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  height: var(--control-h);
+  padding: 0 0.55rem;
+  border: 1px solid var(--chip-border);
+  border-radius: 0.3rem;
+  background: var(--chip-bg);
+  color: #e6ebf0;
+  font: inherit;
+  font-size: 0.76rem;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+
+.chip:hover:not(:disabled) {
+  background: #2a333f;
+}
+
+.chip:disabled,
+.chip--off {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+.chip--on {
+  border-color: var(--on);
+  background: #1d2836;
+  color: #eaf1f8;
+  font-weight: 600;
+}
+
+.chip--good {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.chip--warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn);
+}
+
+.chip--bad {
+  background: var(--bad-bg);
+  border-color: #6b3a3a;
+  color: #e0a0a0;
+}
+
+.chip--square {
+  width: var(--control-h);
+  padding: 0;
+  font-size: 0.86rem;
+}
+
+.chip--small {
+  height: 22px;
+  padding: 0 0.4rem;
+  font-size: 0.68rem;
+}
+
+.chip--tiny {
+  height: 18px;
+  padding: 0 0.35rem;
+  font-size: 0.62rem;
+}
+
+/* The state a chip carries, drawn as a box rather than as a native checkbox:
+   the native control cannot be sized to the 28 px row and brings its own
+   platform look to a screen that has one of its own. */
+.box {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  border-radius: 3px;
+  border: 1px solid #566270;
+  background: var(--image);
+  flex: none;
+  cursor: inherit;
+}
+
+.box:checked {
+  background: var(--box-on);
+  border-color: var(--box-on);
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 1px;
+}
+
+.tab {
+  height: 22px;
+  padding: 0 0.6rem;
+  border-radius: 5px;
+  font-size: 0.76rem;
+  cursor: pointer;
+  border: 1px solid #2c3a49;
+  background: #141c26;
+  color: #9fb0c3;
+  font: inherit;
+}
+
+.tab--on {
+  background: var(--on);
+  border-color: var(--on);
+  color: #0b0f14;
+  font-weight: 600;
+}
+
+.tab:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border: 1px solid var(--chip-border);
+  border-radius: 0.3rem;
+  background: #1b2129;
+  overflow: hidden;
+  flex: none;
+}
+
+.step button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: none;
+  color: #cfd6dd;
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.step button:hover:not(:disabled) {
+  background: #2a333f;
+}
+
+.step button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.step__value {
+  min-width: 46px;
+  text-align: center;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* --------------------------------------------------------------------------
+   The view band
+
+   Forty pixels, above the stage, in place of a 21-item native droplist. An
+   unauthored slot stays visible and DASHED with its measured reason on it: a
+   view that cannot be built on this substrate is still part of the canon, and
+   hiding it would turn a fact about the geometry into a gap in the app.
+   -------------------------------------------------------------------------- */
+
+.viewband {
+  height: var(--band-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 var(--panel-inset);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
   overflow: hidden;
 }
 
-.echo__header {
+.viewband__gut {
+  width: 32px;
+}
+
+/* Single letters, so six family tabs cost about as much as one view chip. */
+.viewband__families {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #26303c;
+  gap: 2px;
+  flex: none;
 }
 
-.echo__header h2 {
-  margin: 0;
-  font-size: 1rem;
+.viewband__families .tab {
+  min-width: 20px;
+  padding: 0 0.25rem;
+  text-align: center;
 }
 
-/* The "simulated" label is a contract requirement, not decoration. It must stay
-   legible at every viewport and must never be the thing that gets clipped. */
-.echo__badge {
-  margin: 0;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
-  background: #7a2e2e;
-  color: #ffe9e9;
-  font-size: 0.75rem;
+/*
+ * The chips get their natural width and the ROW scrolls if a family is wider
+ * than the band.
+ *
+ * Truncating a chip is the one thing this band must not do: "B1 4-cham…" and
+ * "B2 5-cham…" are the same string, and the label is the whole point of the
+ * chip. Six chips of the longest family fit at 1240 px, so the scrollbar is a
+ * fallback for a narrower window rather than the normal state.
+ */
+.viewband__views {
+  display: flex;
+  gap: 4px;
+  flex-grow: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.viewband__views::-webkit-scrollbar {
+  height: 3px;
+}
+
+.vchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 24px;
+  padding: 0 0.42rem;
+  border-radius: 5px;
+  font-size: 0.73rem;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: #141a21;
+  color: #c8d2dc;
+  font: inherit;
+  white-space: nowrap;
+  flex: none;
+}
+
+.vchip[data-on='yes'] {
+  background: #1d2836;
+  border-color: var(--on);
+  color: #eaf1f8;
   font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
+/* Dashed, not absent. The chip carries the measurement in its own title. */
+.vchip[data-empty='yes'] {
+  border-style: dashed;
+  color: #5c6774;
+  cursor: not-allowed;
+  background: none;
+}
+
+.vchip__code {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.vchip[data-on='yes'] .vchip__code {
+  color: var(--on);
+}
+
+/* A browser-local working definition sits over — or instead of — the pack's
+   pose. Marked where the view is CHOSEN, not only in the panel that saved it. */
+.vchip__local {
+  color: var(--warn);
+  font-size: 0.9rem;
+  line-height: 0;
+}
+
+/* --------------------------------------------------------------------------
+   The stage: two equal columns in Echo, one in Explore
+   -------------------------------------------------------------------------- */
+
+.stage {
+  flex-grow: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+}
+
+.stage--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* --------------------------------------------------------------------------
+   A panel: caption 32, image flex, shelf 120
+   -------------------------------------------------------------------------- */
+
+.pnl {
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * The caption. FIXED at 32 px and never content-sized, which is what puts the
+ * two images on the same line whatever is written in either.
+ */
+.panel-head {
+  height: var(--cap-h);
+  flex: none;
+  padding: 0 var(--panel-inset);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  overflow: hidden;
+}
+
+.panel-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.panel-head__note,
+.panel-head__claim {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.panel-head__claim--good {
+  color: var(--good);
+}
+
+.panel-head__claim--warn {
+  color: var(--warn);
+}
+
+.panel-head__note--label {
+  margin-inline-start: auto;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The two images. `flex-grow` on both, so they end on the same line. */
+.anatomy,
 .echo__stage {
+  flex-grow: 1;
   position: relative;
-  aspect-ratio: 4 / 3;
-  background: #000;
+  min-height: 0;
+  background: var(--image);
+  overflow: hidden;
 }
 
+.anatomy {
+  /* The drag gesture owns the pointer; the browser must not pan the page. */
+  touch-action: none;
+}
+
+.anatomy canvas,
 .echo__canvas {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.viewer__message,
+.echo__message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0;
+  padding: 1.5rem;
+  color: #d7dee8;
+  text-align: center;
+  font-size: 0.85rem;
 }
 
 /* Physical calibration, kept separate from the simulated tissue raster. */
@@ -220,183 +668,28 @@ body {
   transform: translate(-50%, -50%);
 }
 
-.echo__message {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  margin: 0;
-  padding: 1.5rem;
-  color: #d7dee8;
-  text-align: center;
-}
-
-.echo__scrub {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: var(--panel-row-gap) var(--panel-inset);
-  border-top: 1px solid #26303c;
-  font-size: 0.85rem;
-}
-
-.echo__scrub input {
-  width: 100%;
-  /* A range input carries its own 2 px margin, which put it two pixels to the
-     right of the label above it. Small, and it is the kind of small that makes
-     a column look untended. */
-  margin: 0;
-}
-
-.echo__provenance {
-  padding: var(--panel-row-gap) var(--panel-inset);
-  border-top: 1px solid #26303c;
-  color: #9aa7b6;
-  font-size: 0.78rem;
-}
-
-/* --- the core screen: anatomy beside echo (wave 1c slice) ---------------- */
-
-.stage {
-  display: grid;
-  gap: 1rem;
-  margin: 1.5rem 0;
-  /* Side by side where there is room; stacked on a phone, which
-     docs/build_plan.md names as a first-class portrait layout. */
-  grid-template-columns: 1fr;
-}
-
-/* 800px, not 900. The shell caps at 60rem, so side by side gives two ~420 px
-   columns at this width — comfortably usable — and the previous 900 left a
-   laptop-sized window or a docked browser pane stacked when there was plainly
-   room for both panels. Below this the two stack, which is the phone layout and
-   is deliberate. */
-@media (min-width: 800px) {
-  .stage {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-  }
-
-  /* A container, so the viewport below can be sized from the COLUMN WIDTH.
-     Both columns are `1fr`, so the anatomy column is exactly as wide as the
-     echo one — which is what makes the arithmetic below exact rather than a
-     guess that holds at one window size. */
-  .anatomy-panel {
-    container-type: inline-size;
-  }
-
-  /* EXACTLY the echo canvas's height, so the two images line up top and
-     bottom. Both cards now carry the same header, so equal canvas heights put
-     the model and the image on the same baseline at the same scale — which is
-     the whole point of showing them side by side. The echo canvas is 4:3 of the
-     same column width, hence `100cqw * 0.75`.
-
-     It used to be that height PLUS 4.6rem, from when the anatomy had no header
-     of its own and the box had to match the echo CARD rather than the echo
-     IMAGE. It does not any more.
-
-     The 4:3 ratio still governs the stacked phone layout, where there is no
-     second column to match, so it is overridden only here. */
-  .anatomy {
-    aspect-ratio: auto;
-    flex: 0 0 auto;
-    height: calc(100cqw * 0.75);
-    min-height: 16rem;
-  }
-}
-
-.anatomy {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border: 1px solid #26303c;
-  border-radius: 10px;
-  background: #0b0f14;
-  overflow: hidden;
-  /* The drag gesture owns the pointer; the browser must not pan the page. */
-  touch-action: none;
-}
-
-.anatomy canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.stage .echo {
-  margin: 0;
-}
-
-/* --- the free anatomical cutter's controls ------------------------------- */
-
-.anatomy-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* One row of controls, all of them views of the same `s`. It wraps rather than
-   scrolls: docs/build_plan.md names phone portrait a first-class layout, and a
-   control the learner has to scroll sideways to reach is a control they will
-   not find. */
-.cutter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-}
-
-.cutter__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
-
 /*
- * BODY CONTEXT sub-controls.
+ * AUTHORING ONLY: the transducer is not standing on the patient.
  *
- * Indented under the master Chest toggle and set slightly back, so the row
- * reads as "the chest, and what it is made of" rather than as five more
- * peers of Cut, Ghost, Beam and Level. The chest is scenery; its controls
- * should not compete with the ones that read the heart.
+ * Over the viewport rather than under the controls, because the thing it
+ * contradicts — a confident-looking sector with an echo beside it — is in the
+ * viewport. Plain: a bordered strip with the number in it, no icon, no colour
+ * that means alarm. Pointer-transparent, so it never eats a drag meant for the
+ * camera.
  */
-.cutter__toggle--sub {
-  margin-left: 0.15rem;
-  color: #9aa6b2;
-  font-size: 0.8rem;
-}
-
-.cutter__slider--short {
-  flex: 0 0 5rem;
-  min-width: 4rem;
-}
-
-/* AUTHORING ONLY: the transducer is not standing on the patient.
-
-   Over the viewport rather than under the controls, because the thing it
-   contradicts — a confident-looking sector with an echo beside it — is in the
-   viewport. Plain: a bordered strip with the number in it, no icon, no colour
-   that means alarm. An off-skin pose is a normal work-in-progress in an
-   authoring tool and this is a statement of fact about it, not an error.
-
-   Pointer-transparent, so it never eats a drag meant for the camera; and
-   top-left, which is the one corner the probe pad and the depth markers do not
-   use. */
 .viewer__off-skin {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  right: 0.5rem;
+  top: 6px;
+  left: 6px;
+  right: 6px;
   max-width: 30rem;
   margin: 0;
   padding: 0.4rem 0.6rem;
   border: 1px solid #6d5a3a;
   border-radius: 6px;
-  background: rgba(11, 15, 20, 0.92);
+  background: rgb(11 15 20 / 92%);
   color: #e0c79a;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   line-height: 1.35;
   pointer-events: none;
 }
@@ -405,1008 +698,686 @@ body {
   color: #f0dcb4;
 }
 
-/*
- * The chest failed to load, and the app says so instead of quietly showing a
- * heart with no context and no explanation.
- */
-.viewer__context-warning {
-  margin: 0;
-  color: #d8b48a;
-  font-size: 0.78rem;
-}
-
-.cutter__slider {
-  flex: 1 1 8rem;
-  min-width: 6rem;
-  /* The slider owns horizontal drags; without this a touch drag scrolls the
-     page instead of moving the plane. */
-  touch-action: none;
-}
-
-.cutter__slider:disabled {
-  opacity: 0.4;
-}
-
-/* Tabular figures so the readout does not jitter its neighbours as `s` runs
-   through different digit widths while the plane is being dragged. */
-.cutter__readout {
-  min-width: 5.5rem;
-  font-variant-numeric: tabular-nums;
-  color: #9fb0c3;
-}
-
-.cutter button {
-  padding: 0.2rem 0.55rem;
-  font: inherit;
-  color: #cfe0f2;
-  background: #1a2430;
-  border: 1px solid #2c3a49;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.cutter button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 /* --------------------------------------------------------------------------
-   Modes: what the screen is, and what the cut plane is
+   The shelf: 120 px on both panels, whatever is in it
    -------------------------------------------------------------------------- */
 
-/* The two top-level modes. Explore is a first-class mode, not a hidden route,
-   so it sits at the top of the screen rather than inside the viewer's controls. */
-.modes {
+.shelf {
+  flex: none;
+  height: var(--shelf-h);
+  overflow: hidden;
+}
+
+/* LABEL-LEFT: a group of toggles. Three of these fill the anatomy shelf. */
+.row {
+  height: var(--row-h);
+  flex: none;
+  padding: 0 var(--panel-inset);
+  border-top: 1px solid var(--row-border);
   display: flex;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-}
-
-.modes__button {
-  padding: 0.25rem 0.9rem;
-  font: inherit;
-  color: #9fb0c3;
-  background: #141c26;
-  border: 1px solid #2c3a49;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.modes__button--on {
-  color: #0b0f14;
-  background: #cfe0f2;
-  border-color: #cfe0f2;
-  font-weight: 600;
-}
-
-.modes__button:disabled {
-  color: #4c5b6b;
-  border-style: dashed;
-  cursor: not-allowed;
-}
-
-/* The reason a mode is unavailable, next to the control that is unavailable.
-   Amber rather than red: nothing has gone wrong, this pack simply has no echo. */
-.modes__refusal {
-  margin: 0.4rem 0 0;
-  max-width: 60ch;
-  font-size: 0.8rem;
-  color: #d8b271;
-}
-
-/* Explore has no echo panel, so the anatomy takes the whole stage rather than
-   half of it with a hole beside it. */
-.stage--solo {
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 800px) {
-  .stage--solo {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* What the cut plane IS, named on screen at all times. This replaces both the
-   old drag-target selector and the one-shot align button: there is no mode to
-   set before a drag does what was meant, and the relationship to the view is a
-   live state rather than a claim that decays the first time the plane moves. */
-.cutter-mode {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.6rem;
-  font-size: 0.8rem;
+  gap: 7px;
+  overflow: hidden;
 }
 
-.cutter-mode__group {
+/* The middle row is set back, so the three read as a stack rather than a grid. */
+.row--sub {
+  background: var(--surface-sub);
+}
+
+/* The escape hatch: bottom-right of each shelf, on its last row. */
+.shelf__escape {
+  margin-inline-start: auto;
+}
+
+/* The probe-head row's gutter is narrower than the anatomy panel's: four heads
+   and the sector chip need the width, and `Probe` is a shorter word than
+   `Display`. */
+[data-testid='row-probe-head'] > .gut {
+  width: 36px;
+}
+
+/* LABEL-ABOVE: an axis that carries a value. Four of these plus the escape
+   hatch fill 80 of the echo shelf's 120, and the probe-head row takes the
+   remaining 40 — so the two shelves are the same height by construction. */
+.tiers {
+  height: 80px;
   display: flex;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 18px;
+  padding: 0 var(--panel-inset);
+  border-top: 1px solid var(--row-border);
+  overflow: hidden;
 }
 
-.cutter-mode__button {
-  padding: 0.2rem 0.6rem;
-  font: inherit;
-  font-size: 0.85rem;
-  color: #9fb0c3;
-  background: #141c26;
-  border: 1px solid #2c3a49;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.cutter-mode__button--on {
-  color: #0b0f14;
-  background: #ffc857;
-  border-color: #ffc857;
-  font-weight: 600;
-  cursor: default;
-}
-
-/* The mode's meaning is stated in words, continuously. The echo panel does NOT
-   blank in Free mode — the plane is directly draggable now, and blanking on
-   every stray drag would be hostile — so this line is what carries the
-   distinction. */
-.cutter-mode__state {
-  color: #9fb0c3;
-  /* One line's worth of space, always. The strings are short enough not to wrap
-     at any sane width, and the reserved height means that if one ever does, the
-     controls below it still do not move. */
-  min-height: 1.35em;
-}
-
-/* --------------------------------------------------------------------------
-   The probe control pad
-   -------------------------------------------------------------------------- */
-
-/* Buttons rather than a drag. A transducer turns about three of its own axes,
-   and a drag has two degrees of freedom with no way to say which one it meant;
-   each button here is one named anatomical motion instead.
-
-   Overlaid on the panel so the control and the thing it moves are in one place,
-   and kept COMPACT for the same reason — a pad big enough to be comfortable is
-   a pad that covers the anatomy it is there to move. The container is
-   transparent to the pointer, so a drag that starts anywhere but a button still
-   reaches the camera. */
-.probe-pad {
-  position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
+.tier {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.15rem;
+  gap: 5px;
+  flex: none;
+}
+
+.tier__pair {
+  display: flex;
+  gap: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   The echo image's own edges
+
+   An edge slider belongs on the edge of the picture, not beside it, and a
+   sector leaves the margin anyway. The band is the range the pack AUTHORED; the
+   green tick is where the saved pose sits, which is not the middle of the band
+   unless the range happens to be symmetric. Travel continues past the band
+   because a real hand is not stopped there.
+   -------------------------------------------------------------------------- */
+
+.edge {
+  position: absolute;
+  background: var(--track);
+  border-radius: 3px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.edge:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+}
+
+.edge--fan {
+  right: 10px;
+  top: 12px;
+  bottom: 96px;
+  width: 6px;
+}
+
+.edge--aim {
+  bottom: 10px;
+  left: 12px;
+  right: 62px;
+  height: 6px;
+}
+
+.edge__band {
+  position: absolute;
+  background: var(--band);
+  border-radius: 3px;
+}
+
+.edge--fan .edge__band {
+  left: 0;
+  right: 0;
+}
+
+.edge--aim .edge__band {
+  top: 0;
+  bottom: 0;
+}
+
+.edge__mark {
+  position: absolute;
+  background: var(--good);
+}
+
+.edge--fan .edge__mark {
+  left: -4px;
+  right: -4px;
+  height: 2px;
+  margin-bottom: -1px;
+}
+
+.edge--aim .edge__mark {
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+}
+
+.edge__thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--on);
+  border: 2px solid var(--bg);
   pointer-events: none;
 }
 
-.probe-pad__title {
-  margin: 0;
-  color: #8b9cb0;
-  font-size: 0.58rem;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+.edge--fan .edge__thumb {
+  left: -4px;
 }
 
-/* The authoring-only depth rocker sits beside, rather than inside, the probe
-   d-pad because it resizes the sector without turning or translating the
-   probe. Keeping it in its own two-button lane makes that separate meaning
-   visible and leaves the established anatomical-motion cross unchanged. */
-.probe-pad__controls {
+.edge--aim .edge__thumb {
+  top: -4px;
+}
+
+.echo__readout {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  font-size: 0.68rem;
+  color: #5c6774;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   The Apex switch
+
+   A two-position vertical switch, not a Flip apex button. A button says what
+   would happen; a switch says where you are, which is the question a learner
+   looking at an unfamiliar sector actually has. The label goes amber when the
+   panel is off the pack's authored `display.vertex`.
+   -------------------------------------------------------------------------- */
+
+.apex {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
+  gap: 2px;
 }
 
-.probe-depth-rocker {
-  display: grid;
-  grid-template-rows: repeat(2, 1.5rem);
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+.apex__label {
+  width: auto;
+  font-size: 0.53rem;
 }
 
-.probe-depth-rocker__button {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
+.apex__label--warn {
+  color: var(--warn);
+}
+
+.apex__track {
+  width: 28px;
+  height: 52px;
   padding: 0;
-  font: inherit;
-  font-size: 0.66rem;
-  line-height: 1;
-  color: #b9c9dc;
-  background: rgba(20, 28, 38, 0.9);
-  border: 1px solid #3a4a5c;
+  border: 1px solid var(--chip-border);
+  border-radius: 14px;
+  background: #12171dcc;
+  position: relative;
   cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
-}
-
-.probe-depth-rocker__button:first-child {
-  border-radius: 7px 7px 0 0;
-  border-bottom-width: 0;
-}
-
-.probe-depth-rocker__button:last-child {
-  border-radius: 0 0 7px 7px;
-}
-
-.probe-depth-rocker__button:hover {
-  background: rgba(58, 78, 100, 0.95);
-  color: #eaf2fb;
-}
-
-.probe-depth-rocker__button:active {
-  color: #0b0f14;
-  background: #cfe0f2;
-  border-color: #cfe0f2;
-}
-
-.probe-depth-rocker__button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.probe-depth-rocker__button:disabled:hover {
-  color: #b9c9dc;
-  background: rgba(20, 28, 38, 0.9);
-}
-
-/* A game controller's d-pad: a FAT CROSS of five filled cells on a 3x3 grid,
-   with the two roll buttons in the corners the cross leaves empty. Corners
-   rather than a row of their own, so the free pad is exactly as tall as the
-   locked one and covers no more of the anatomy it exists to let you look at.
-
-   The cross is built from the cells themselves rather than from a background on
-   the grid, because a background on the grid is a square. */
-.probe-pad__grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1.5rem);
-  grid-template-rows: repeat(3, 1.5rem);
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
-}
-
-/* Locked, only the fan pair has a meaning, so the cross loses its arms and
-   becomes the vertical rocker it started as — same three rows, same two buttons
-   in the same two cells, so unlocking widens the pad without moving anything
-   that was already under the hand. */
-.probe-pad__grid--fan {
-  grid-template-columns: 1.5rem;
-}
-
-.probe-pad__grid--fan .probe-pad__button--up { grid-area: 1 / 1; }
-.probe-pad__grid--fan .probe-pad__core { grid-area: 2 / 1; }
-.probe-pad__grid--fan .probe-pad__button--down { grid-area: 3 / 1; }
-
-.probe-pad__roll--ccw { grid-area: 1 / 1; }
-.probe-pad__roll--further { grid-area: 3 / 1; }
-.probe-pad__roll--closer { grid-area: 3 / 3; }
-.probe-pad__button--up { grid-area: 1 / 2; }
-.probe-pad__roll--cw { grid-area: 1 / 3; }
-.probe-pad__button--left { grid-area: 2 / 1; }
-.probe-pad__core { grid-area: 2 / 2; }
-.probe-pad__button--right { grid-area: 2 / 3; }
-.probe-pad__button--down { grid-area: 3 / 2; }
-
-/* The middle of the cross: what makes four arms read as one control rather than
-   as four adjacent squares, and — where there is a free angle to undo — the way
-   back to the saved track. */
-.probe-pad__core {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  background: rgba(20, 28, 38, 0.9);
-  border: 0;
-}
-
-.probe-pad__core--reset {
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-/* Disabled, not absent: the centre keeps its place in the cross when there is
-   nothing to recall, so the pad does not change shape under the hand. */
-.probe-pad__core--reset:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-/* The centre of the cross: RECALL in authoring, recentre or home for a learner,
-   and all three mean "put the probe back where this view has it".
-
-   It was a bare dot, which is what a dead cell looks like — the middle of the
-   pad existed only to make four arms read as one control before it did anything,
-   and it kept the dot after it did. A position-marker glyph says the button
-   goes somewhere rather than merely being there. */
-.probe-pad__dot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.82rem;
-  line-height: 1;
-  color: #7f92a8;
-}
-
-.probe-pad__core--reset:hover {
-  background: rgba(58, 78, 100, 0.95);
-}
-
-.probe-pad__core--reset:hover .probe-pad__dot {
-  color: #eaf2fb;
-}
-
-.probe-pad__core--reset:active {
-  background: #cfe0f2;
-}
-
-.probe-pad__core--reset:active .probe-pad__dot {
-  color: #0b0f14;
-}
-
-.probe-pad__button {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  font: inherit;
-  font-size: 0.66rem;
-  line-height: 1;
-  color: #b9c9dc;
-  background: rgba(20, 28, 38, 0.9);
-  border: 0;
-  cursor: pointer;
-  /* The buttons repeat while held, so the browser must not decide a long press
-     is a text selection or a page pan. */
-  touch-action: none;
-  user-select: none;
-}
-
-/* Only the OUTER corner of each arm is rounded, which is what gives the cross
-   its shape; the inner edges stay square so the arms meet the core flush. */
-.probe-pad__button--up { border-radius: 7px 7px 0 0; }
-.probe-pad__button--down { border-radius: 0 0 7px 7px; }
-.probe-pad__button--left { border-radius: 7px 0 0 7px; }
-.probe-pad__button--right { border-radius: 0 7px 7px 0; }
-.probe-pad__grid--fan .probe-pad__button--up { border-radius: 7px 7px 0 0; }
-.probe-pad__grid--fan .probe-pad__button--down { border-radius: 0 0 7px 7px; }
-
-.probe-pad__button:hover {
-  background: rgba(58, 78, 100, 0.95);
-  color: #eaf2fb;
-}
-
-.probe-pad__button:active {
-  color: #0b0f14;
-  background: #cfe0f2;
-}
-
-/* The four corner buttons the cross leaves empty: rolls on top, stand-off
-   below. Round and inset, because neither is a direction and neither must read
-   as another arm of the cross. */
-.probe-pad__roll {
-  pointer-events: auto;
-  place-self: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  font: inherit;
-  font-size: 0.72rem;
-  line-height: 1;
-  color: #b9c9dc;
-  background: rgba(20, 28, 38, 0.9);
-  border: 1px solid #3a4a5c;
-  border-radius: 50%;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-}
-
-.probe-pad__roll:hover {
-  background: rgba(58, 78, 100, 0.95);
-  color: #eaf2fb;
-}
-
-.probe-pad__roll:active {
-  color: #0b0f14;
-  background: #cfe0f2;
-  border-color: #cfe0f2;
-}
-
-/* The stand-off glyph: an arrow and a rule, where the rule is the tissue. The
-   arrow points INTO the rule for "closer" and away from it for "further", so
-   the mark is about the gap closing or opening.
-
-   It used to be one chevron mirrored by `scaleY(-1)`, on the argument that two
-   arrowhead characters have different metrics and would not read as a pair.
-   They read as a pair and they also read as the SAME MARK: at this size a
-   chevron above a rule and a chevron below one are indistinguishable at a
-   glance, which is what "press and lift render the same glyph" meant. */
-.probe-pad__gap {
   display: block;
-  font-size: 0.72rem;
-  line-height: 0.62;
-  padding-bottom: 0.12rem;
-  border-bottom: 1px solid currentcolor;
 }
 
-/* Lift: the rule is above the arrow, because the probe is leaving it. */
-.probe-pad__gap--further {
-  padding-top: 0.12rem;
-  padding-bottom: 0;
-  border-top: 1px solid currentcolor;
-  border-bottom: 0;
+.apex__track:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-/* A stand-off button at its stop. Dimmed rather than removed, so the control
-   stays where the learner left it and its state says why it does nothing. */
-.probe-pad__roll:disabled {
-  opacity: 0.35;
-  cursor: default;
+.apex__end {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-size: 0.6rem;
+  color: var(--muted);
+  pointer-events: none;
 }
 
-.probe-pad__roll:disabled:hover {
-  background: rgba(20, 28, 38, 0.9);
-  color: #b9c9dc;
+.apex__end--up {
+  top: 3px;
 }
 
-/* A finger needs a bigger target than an eye needs a bigger glyph, so the pad
-   grows on a coarse pointer and the glyphs barely do. Same rule as the cut
-   handles, stated in the one place CSS can state it. */
-@media (pointer: coarse) {
-  .probe-pad__grid {
-    grid-template-columns: repeat(3, 2rem);
-    grid-template-rows: repeat(3, 2rem);
-  }
-
-  .probe-pad__grid--fan {
-    grid-template-columns: 2rem;
-  }
-
-  .probe-depth-rocker {
-    grid-template-rows: repeat(2, 2rem);
-  }
-
-  .probe-depth-rocker__button {
-    width: 2rem;
-  }
-
-  .probe-pad__roll {
-    width: 1.6rem;
-    height: 1.6rem;
-  }
+.apex__end--down {
+  bottom: 3px;
 }
 
-/* The cine row. A separate control from the sweep scrubber and deliberately
-   styled apart from it: the two are different axes, and the day a pack has both
-   they must not read as one control with two handles. */
+/* The knob is over whichever end is CURRENT, so the switch reads as a position
+   rather than as an instruction. */
+.apex__track[data-position='down'] .apex__end--down,
+.apex__track[data-position='up'] .apex__end--up {
+  color: #0b0f14;
+}
+
+.apex__knob {
+  position: absolute;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--on);
+  transition: top 0.14s ease;
+  pointer-events: none;
+  top: 27px;
+}
+
+.apex__track[data-position='up'] .apex__knob {
+  top: 3px;
+}
+
+/* --------------------------------------------------------------------------
+   The cine strip: an overlay at the bottom of the anatomy image
+
+   A separate control from the sweep, on a separate axis. The scrubber moves a
+   probe over a static heart; this moves the heart and has no probe in it.
+   Renders only for a pack with keyframes, and no published pack has any.
+   -------------------------------------------------------------------------- */
+
 .cine {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-  font-size: 0.8rem;
-  color: #9fb0c3;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgb(11 15 20 / 88%);
+  font-size: 0.7rem;
+  color: var(--val);
 }
 
 .cine__scrub {
+  flex: 1 1 8rem;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  flex: 1 1 12rem;
 }
 
 .cine__scrub input[type='range'] {
-  flex: 1 1 auto;
-  min-width: 6rem;
-}
-
-.cine__label {
-  white-space: nowrap;
+  width: 100%;
+  margin: 0;
 }
 
 .cine__readout {
-  font-variant-numeric: tabular-nums;
-  color: #cfe0f2;
+  flex: none;
+  color: var(--on);
+}
+
+.cine__note {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* What the motion is and is not. Amber, like the Explore-only refusal: both are
-   the app declining to let something read as more than it is. */
-.cine__note {
-  flex: 1 1 100%;
-  color: #d8b271;
+/* --------------------------------------------------------------------------
+   Model settings, and the authoring placeholder: two collapsed strips
+
+   Properties of the MODELS, below the stage and part of neither panel. The
+   strip is collapsed because a property you set once should not spend a row of
+   a screen that has none to spare.
+   -------------------------------------------------------------------------- */
+
+.strip {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  overflow: hidden;
 }
 
-/* The model picker. Grouped by what a pack IS, because that decides which modes
-   it can offer at all. */
-.picker {
+.strip__toggle {
+  width: 100%;
+  height: var(--strip-h);
+  padding: 0 var(--panel-inset);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.76rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: start;
+}
+
+.strip__toggle .gut {
+  width: auto;
+}
+
+.strip__caret {
+  color: var(--muted);
+  width: 9px;
+  flex: none;
+}
+
+.strip__summary {
+  margin-inline-start: 6px;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--row-border);
+}
+
+.settings__group {
+  padding: 9px 12px;
+  border-inline-end: 1px solid var(--row-border);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 6px;
 }
 
-.picker__heading {
-  margin: 0 0 0.3rem;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #7c8ea1;
+.settings__group:last-child {
+  border-inline-end: 0;
 }
 
-.picker__chips {
+.settings__title {
+  width: auto;
+  color: var(--good);
+}
+
+.settings__row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  min-height: 24px;
 }
 
-.picker__chip {
+.settings__row[data-disabled='yes'] {
+  opacity: 0.4;
+}
+
+.settings__key {
+  color: var(--val);
+  flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings__pick {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+
+.settings__pick .chip--small {
+  padding: 0 0.32rem;
+  font-size: 0.66rem;
+}
+
+.settings__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.66rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+/* --------------------------------------------------------------------------
+   The inspector: three tabs, or a 26 px rail
+   -------------------------------------------------------------------------- */
+
+.inspector {
+  width: var(--inspector-w);
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  align-items: flex-start;
-  max-width: 22rem;
-  padding: 0.35rem 0.7rem;
+  gap: 9px;
+  min-height: 0;
+}
+
+.inspector__tabs {
+  height: var(--band-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.inspector__collapse {
+  margin-inline-start: auto;
+}
+
+/* THE ONE THING THAT SCROLLS. */
+.inspector__body {
+  flex-grow: 1;
+  overflow-y: auto;
+  padding: 9px 11px;
+  min-height: 0;
+  display: block;
+}
+
+.inspector__empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--val);
+  text-wrap: pretty;
+}
+
+.grip {
+  width: var(--rail-w);
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface-sub);
+  color: var(--val);
   font: inherit;
   font-size: 0.8rem;
-  text-align: left;
-  color: #9fb0c3;
-  background: #141c26;
-  border: 1px solid #2c3a49;
-  border-radius: 6px;
   cursor: pointer;
-}
-
-.picker__chip--on {
-  color: #eaf1f8;
-  border-color: #cfe0f2;
-  background: #1d2836;
-}
-
-.picker__name {
-  font-weight: 600;
-}
-
-.picker__moving {
-  color: #7fd1a8;
-  font-weight: 400;
-}
-
-.picker__tags {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  font-size: 0.7rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
 }
 
-.picker__tag {
-  padding: 0.05rem 0.35rem;
-  border-radius: 3px;
-  background: #223041;
-  color: #8fa3b8;
+.grip__label {
+  writing-mode: vertical-rl;
+  font-size: 0.62rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-weight: 700;
 }
 
-/* Anything but a confirmed licence, and anything that does not ship, is marked
-   rather than merely absent from the deployed build. Nobody should be surprised
-   by what did or did not go out. */
-.picker__tag--warn {
-  background: #3a2f18;
-  color: #d8b271;
+/* Facts: one key, one value, one tone. Used by the View and Pack tabs, so the
+   two read the same way. */
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.78rem;
 }
 
-.picker__tag--unpublished {
-  background: #3a1f1f;
-  color: #e0a0a0;
+.facts--provenance {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--row-border);
 }
 
-/* --- the structure list ---------------------------------------------------
-   Below the stage rather than beside it: at 86 rows this wants vertical room,
-   and the two-column stage sizes its viewport from the COLUMN width, so a third
-   column would change the model's size on every pack. */
+.facts__row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.facts__key {
+  width: 92px;
+  flex: none;
+  color: var(--muted);
+}
+
+.facts__value {
+  flex-grow: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A placement landmark is a provenance PARAGRAPH — every migration and ingest
+ * that touched the pose appends to it — and at full length it is most of the
+ * tab. Clamped to four lines with the whole of it on hover, which is the same
+ * bargain the panel captions make.
+ */
+.facts__value--long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
   overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+}
+
+.facts__row[data-tone='good'] .facts__value {
+  color: var(--good);
+}
+
+.facts__row[data-tone='warn'] .facts__value {
+  color: var(--warn);
+}
+
+/* Not measured here, and saying so. A row that simply vanished would read as
+   "there is nothing to say", which is a different claim. */
+.facts__row[data-tone='unavailable'] .facts__value {
+  color: #5c6774;
+  font-style: italic;
+}
+
+.facts__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-wrap: pretty;
+}
+
+.facts a {
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   The structure list, in five sets
+
+   Colour says which chamber, the group says what kind of thing it is, and the
+   two chips say which part — so no axis carries more than it can. Each vessel
+   keeps its inlet and its border on ONE row, because they are one opening seen
+   twice and in an alphabetical column they sat eleven rows apart.
+   -------------------------------------------------------------------------- */
+
+.structures {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .structures__head {
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 6px;
 }
 
-.structures__head h2 {
-  margin: 0;
-}
-
-.structures__total {
-  color: #9aa3ad;
-  font-variant-numeric: tabular-nums;
-}
-
-.structures__all {
-  margin-inline-start: auto;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid #3a4450;
-  border-radius: 0.35rem;
-  background: #222a33;
-  color: #e6ebf0;
-  cursor: pointer;
-}
-
-.structures__all:disabled {
-  opacity: 0.45;
-  cursor: default;
+.structures__filter {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .structures__filter input {
   width: 100%;
-  margin: 0.7rem 0 0.3rem;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid #3a4450;
-  border-radius: 0.35rem;
-  background: #161b21;
-  color: #e6ebf0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--chip-border);
+  border-radius: 0.3rem;
+  background: var(--image);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
 }
 
-.structures__isolated {
-  margin: 0.4rem 0 0;
-  color: #9aa3ad;
-  font-size: 0.9rem;
+.structures__group-head {
+  width: auto;
+  display: flex;
+  padding: 2px 4px;
+  color: #6f7d8c;
 }
 
-.structures__tree,
-.structures__tree ul {
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Capped and scrollable: 86 rows unrolled would push everything else off the
-   page, and the model is what the list is FOR. */
-.structures__tree {
-  max-height: 22rem;
-  overflow-y: auto;
+.structures__group-head span:first-child {
+  flex-grow: 1;
 }
 
 .structures__row {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  border-radius: 0.3rem;
+  gap: 6px;
+  padding: 2px 5px;
+  font-size: 0.78rem;
 }
 
-.structures__row[data-hidden='yes'] .structures__name {
+.structures__row[data-hidden='yes'] {
   opacity: 0.4;
 }
 
+.structures__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
 .structures__name {
-  flex: 1;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid transparent;
-  border-radius: 0.3rem;
+  flex-grow: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
   background: none;
-  color: inherit;
+  color: var(--text);
   font: inherit;
+  font-size: 0.78rem;
   text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .structures__name:hover,
 .structures__name:focus-visible {
-  background: #222a33;
+  color: var(--on);
 }
 
 .structures__name--on {
-  border-color: #5b7fa8;
-  background: #1d2a38;
-}
-
-.structures__count {
-  color: #9aa3ad;
-  font-variant-numeric: tabular-nums;
-}
-
-.structures__tag {
-  margin-inline-start: 0.4rem;
-  padding: 0 0.35rem;
-  border-radius: 0.6rem;
-  background: #2a3340;
-  color: #9aa3ad;
-  font-size: 0.72rem;
+  color: var(--on);
+  font-weight: 600;
 }
 
 .structures__eye {
-  padding: 0.2rem 0.5rem;
-  border: 1px solid #3a4450;
-  border-radius: 0.3rem;
-  background: #1b2129;
-  color: #cfd6dd;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.structures__empty {
-  color: #9aa3ad;
-}
-
-
-/* --- the pack droplist ----------------------------------------------------
-   One row collapsed, whatever the catalogue holds. The chips it replaces took
-   about a third of the viewport at nine packs, and the structure list needs
-   that space (docs/observations.md entry 28). */
-
-.picker__control {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.picker__label {
-  color: #9aa3ad;
-  font-size: 0.78rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.picker__control select {
-  flex: 1;
-  min-width: 0;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid #3a4450;
-  border-radius: 0.35rem;
-  background: #1b2129;
-  color: #e6ebf0;
-  font: inherit;
-}
-
-.picker__single {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin: 0;
-}
-
-.picker__detail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin: 0.4rem 0 0;
-}
-
-.picker__summary {
-  color: #9aa3ad;
-  font-size: 0.88rem;
-}
-
-/* --- which way is up ------------------------------------------------------ */
-
-.echo__display {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: var(--panel-row-gap) var(--panel-inset) 0;
-}
-
-.echo__flip {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h);
-  padding: 0.2rem 0.6rem;
-  border: 1px solid #3a4450;
-  border-radius: 6px;
-  background: #1b2129;
-  color: #cfd6dd;
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-
-.echo__flip--on {
-  border-color: #5b7fa8;
-  background: #1d2a38;
-  color: #e6ebf0;
-}
-
-.echo__display-note {
-  color: #9aa3ad;
-  font-size: 0.8rem;
-}
-
-
-/* --- the two panels are one pair ------------------------------------------
-   They are read side by side, and one of them was titled while the other was
-   not, which made the model read as an illustration beside a named image. Both
-   are cards now, with the same header, so their canvases start at the same y. */
-
-.panel-head {
-  display: flex;
-  /* NOWRAP on purpose: wrapping would let one panel's header grow a line taller
-     than the other's and move its canvas. The title truncates instead. */
-  flex-wrap: nowrap;
-  gap: 0.4rem 1rem;
-  align-items: baseline;
-  justify-content: space-between;
-  min-height: 1.6rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #26303c;
-}
-
-.panel-head h2 {
-  flex: 1 1 auto;
-  /* Without this a long name refuses to shrink, wraps the note onto a second
-     line, and the header of one panel gets taller than the other — which moves
-     the canvas and breaks the alignment this pair exists for. */
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 1rem;
-  text-overflow: ellipsis;
-  /* 86 structures include some very long derived names; the title truncates
-     rather than pushing the note onto a second line and moving the canvas. */
-  white-space: nowrap;
-}
-
-.panel-head__note {
-  flex: 0 0 auto;
-  margin: 0;
-  color: #9aa3ad;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-/*
- * The standing safeguard, dressed as one.
- *
- * `WORKFLOW.md`: simulated echo is labelled simulated. The red banner over the
- * image is gone at the owner's request and the WORD stays — but as plain grey
- * caption text beside a title it read as something left over from moving the
- * banner rather than as a label anybody chose. An outlined chip in the header's
- * own type is the difference between a leftover and a decision. It is not red:
- * the banner was removed deliberately and this is not it coming back, and the
- * full sentence is still under the image where the provenance is.
- */
-.panel-head__note--label {
-  padding: 0.1rem 0.5rem;
-  border: 1px solid #6b5a44;
-  border-radius: 999px;
-  color: #cbb797;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  /*
-   * The chip must not be taller than the title's own line box.
-   *
-   * The header sets the y of the canvas below it, and the two canvases have to
-   * start at the same y — that is the alignment the pair exists for and it is
-   * asserted in `tests/visual/viewer.spec.ts`. A chip with padding and a border
-   * grew the echo header by 0.9 px and moved its image down by 0.9 px, which is
-   * invisible and is exactly the kind of drift the measurement is for.
-   */
-  line-height: 1;
-}
-
-.anatomy-panel {
-  border: 1px solid #26303c;
-  border-radius: 10px;
-  background: #0b0f14;
-  gap: 0;
-  overflow: hidden;
-}
-
-/* Inside the card the viewport carries no border of its own — the card's is
-   the edge — and the controls come in from the card's padding. */
-.anatomy-panel .anatomy {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
   border: 0;
-  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.6rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.anatomy-panel .cutter,
-.anatomy-panel .cutter-mode {
-  padding-inline: var(--panel-inset);
-}
-
-/*
- * The first row after the canvas, whichever row that is.
- *
- * It used to be `.cutter:first-of-type`, and the first row is `.cutter-mode` —
- * so the mode buttons sat flush against the bottom of the image with no gap at
- * all while the echo's first row had eight pixels. One rule for "the row that
- * follows the viewport" rather than a rule naming one of them.
- */
-.anatomy-panel .anatomy + * {
-  padding-top: var(--panel-row-gap);
-}
-
-.anatomy-panel > :last-child {
-  padding-bottom: var(--panel-row-gap);
-}
-
-/* --------------------------------------------------------------------------
-   One control height under both panels
-
-   A row of a button, a checkbox label and a readout came out three different
-   heights, so a column of rows had no rhythm and nothing shared a baseline.
-   Every interactive control under a canvas is now the same height and centres
-   its own text, which is what lets the rows be measured rather than eyeballed.
-   -------------------------------------------------------------------------- */
-
-.cutter button,
-.cutter-mode__button,
-.cutter__toggle,
-.cutter__readout {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h);
+.structures__eye:hover {
+  color: var(--on);
 }
 
 /* --------------------------------------------------------------------------
    Authoring (flag-gated)
 
    Never present in a published build: `AUTHORING_ENABLED` is a build-time
-   literal, so the markup these rules describe does not exist there. They are
-   kept in the one stylesheet anyway rather than in a separate file loaded
-   conditionally — CSS for markup that is absent costs nothing, and splitting
-   the stylesheet would put the authoring surface visually out of step with the
-   controls it sits beside, which is the one thing it must not be.
-
-   It reads as a distinct BLOCK rather than as one more row of the learner's
-   controls, because it is a different kind of thing: the row above changes what
-   is on screen, and this one changes what will be saved.
+   literal, so the markup these rules describe does not exist there. It reads as
+   a distinct block rather than as one more row of the learner's controls,
+   because it is a different kind of thing: the rows above change what is on
+   screen, and this one changes what will be saved.
    -------------------------------------------------------------------------- */
 
 .authoring {
   display: flex;
   flex-direction: column;
-  gap: var(--panel-row-gap);
-  padding: 0.6rem var(--panel-inset);
-  border: 1px dashed #4a3f5c;
-  border-radius: 8px;
+  gap: 6px;
+  padding: 8px var(--panel-inset);
+  border-top: 1px solid var(--row-border);
   background: #171320;
-  font-size: 0.85rem;
-}
-
-.authoring__title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #b9a6d4;
-}
-
-/* Says what it is at a glance: a surface that exists because a flag is on. */
-.authoring__badge {
-  padding: 0.05rem 0.35rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.06em;
-  color: #0b0f14;
-  background: #b9a6d4;
-  border-radius: 999px;
+  font-size: 0.78rem;
 }
 
 .authoring__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  /* The same 0.5rem the learner's control rows use, so the authoring block
-     reads as another row of the same panel rather than as a widget dropped
-     into it. */
-  column-gap: 0.5rem;
+  gap: 6px;
 }
 
 .authoring__toggle {
@@ -1414,7 +1385,7 @@ body {
   align-items: center;
   gap: 0.35rem;
   min-height: var(--control-h);
-  color: #cfe0f2;
+  color: var(--on);
   cursor: pointer;
 }
 
@@ -1423,19 +1394,17 @@ body {
   cursor: default;
 }
 
-/* Same metrics as `.cutter button`, so the two rows read as one system rather
-   than as a control panel with a bolt-on. */
 .authoring__button {
   display: inline-flex;
   align-items: center;
-  min-height: var(--control-h);
-  padding: 0.2rem 0.55rem;
+  height: var(--control-h);
+  padding: 0 0.55rem;
   font: inherit;
-  font-size: 0.85rem;
-  color: #cfe0f2;
+  font-size: 0.76rem;
+  color: var(--on);
   background: #1a2430;
   border: 1px solid #3a3050;
-  border-radius: 6px;
+  border-radius: 0.3rem;
   cursor: pointer;
 }
 
@@ -1444,11 +1413,11 @@ body {
   cursor: default;
 }
 
-/* The destructive row, set apart from the rest by a rule rather than by
-   distance: distance in a block this small reads as an unrelated group, and
-   these controls act on the slot the row above selected. */
+/* The destructive row, set apart by a rule rather than by distance: distance in
+   a block this small reads as an unrelated group, and these controls act on the
+   view the band selected. */
 .authoring__row--danger {
-  padding-top: 0.4rem;
+  padding-top: 6px;
   border-top: 1px solid #2f2740;
 }
 
@@ -1461,8 +1430,6 @@ body {
 .authoring__button--file {
   position: relative;
   overflow: hidden;
-  display: inline-flex;
-  align-items: center;
 }
 
 .authoring__file {
@@ -1472,63 +1439,44 @@ body {
   cursor: pointer;
 }
 
-/*
- * The row label. Every row has one, and that is what makes the grouping visible
- * rather than implied — the first version had the placement button beside the
- * view selector, which reads as though it anchors TO the selected view.
- *
- * A fixed width so the four labels form a column and the controls beside them
- * start at one edge; `ch` rather than `rem` because it is sized by the longest
- * word in it.
- */
 .authoring__label {
   flex: 0 0 auto;
-  width: 5ch;
-  font-size: 0.75rem;
+  width: 6ch;
+  font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #8d7fa6;
 }
 
-/* What the selected view currently is: from the pack, stored, overridden, or
-   still empty. Beside the selector, because it is a fact about it. */
+/* What the band has selected, and what state it is in. */
 .authoring__state {
-  flex: 0 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
   min-width: 0;
-  overflow: hidden;
   color: #8d7fa6;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
+}
+
+.authoring__state strong {
+  color: var(--text);
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Same height as the buttons beside them, so the row has one baseline rather
-   than three. */
-.authoring__select,
 .authoring__input {
-  min-height: var(--control-h);
-  padding: 0.2rem 0.4rem;
-  font: inherit;
-  font-size: 0.85rem;
-  line-height: 1.35;
-  color: #cfe0f2;
-  background: #141019;
-  border: 1px solid #3a3050;
-  border-radius: 6px;
-}
-
-/* Wide enough for a canon name, which is the longest string in this block —
-   "A1 Subcostal coronal situs — empty" was truncating at 13 rem. It still
-   shrinks with the column rather than pushing the row wider than the panel. */
-.authoring__select {
-  flex: 1 1 14rem;
-  min-width: 8rem;
-  max-width: 100%;
-}
-
-.authoring__input {
+  height: var(--control-h);
   flex: 1 1 8rem;
   min-width: 6rem;
+  padding: 0 0.4rem;
+  font: inherit;
+  font-size: 0.76rem;
+  color: var(--on);
+  background: #141019;
+  border: 1px solid #3a3050;
+  border-radius: 0.3rem;
 }
 
 .authoring__confirm {
@@ -1543,8 +1491,9 @@ body {
 
 .authoring__note {
   margin: 0;
-  color: #9aa7b4;
-  font-variant-numeric: tabular-nums;
+  color: var(--val);
+  font-size: 0.72rem;
+  text-wrap: pretty;
 }
 
 .authoring__note--warn {
@@ -1552,7 +1501,7 @@ body {
 }
 
 .authoring__note--bad {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 /* --------------------------------------------------------------------------
@@ -1561,7 +1510,7 @@ body {
    One card, in the app's own type, after a three-second pause. It replaces the
    browser's native `title` tip, which fires in about a second — while the
    pointer is still on its way somewhere else — and renders in the OS's type at
-   the OS's size, which on a screen of 0.85 rem controls is the one element that
+   the OS's size, which on a screen of 0.76 rem controls is the one element that
    looks like it came from somewhere else.
    -------------------------------------------------------------------------- */
 
