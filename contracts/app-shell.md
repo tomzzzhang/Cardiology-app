@@ -19,30 +19,43 @@ synced-camera toggle **only if nearly free** — no split-screen investment.
 
 ## One screen is the product, in one of two modes
 
-**Echo** (the default) is 3D viewport + echo panel + view band. **Explore** is the 3D viewport
-alone: no echo panel, no probe, no probe controls, and the cutter is forced free because there is no
-probe to sync to. Beam, Level and "Match echo" have no meaning without a probe and DIM there rather
+**Echo** is 3D viewport + echo panel + view band. **Explore** is the 3D viewport alone: no echo
+panel, no probe, no probe controls, and the cutter is free because there is no probe to sync to —
+which since 2026-08-23 is the ONLY place the free plane lives. See `contracts/viewer-core.md`. Beam, Level and "Match echo" have no meaning without a probe and DIM there rather
 than leaving *(2026-08-23)* — a group that can be switched off keeps its space, because a control
 that disappears is one the learner has to re-find, and a conditional control must never share a wrap
 line with an unconditional one.
 
 Explore is a **first-class mode, not a tool** *(owner decision, 2026-08-19, deliberately reversing
 the earlier note that the free cutter is a tool rather than a global mode)*. The app is a free
-heart-model explorer as well as an echo trainer. Echo remains the default top-level mode. Until the
-learner rail exists, the learner subset retains its first-view cold path so it cannot strand a
-learner with no way to choose a view.
+heart-model explorer as well as an echo trainer. Until the learner rail exists, the learner subset
+retains its first-view cold path so it cannot strand a learner with no way to choose a view.
 
-**The authoring build OPENS on `None — full heart`, and that state is now a screen rather than an
-absence** *(owner decision, 2026-08-23)*: a whole upright chest with every layer drawn, the cut on
-and free, no probe, beside an echo panel that stays in place and says it has nothing to image. It is
-what the app IS before anybody has chosen anything, and it is the screen that makes the band's
-purpose obvious — the chest is there, the plane is not, and the chips are where you get one. It is
-still not a pack view or an exported slot. `?view=` overrides it, because a link that names a view
-is a request to be shown that view.
+**Which mode is the default depends on the BUILD** *(owner decision, 2026-08-23; supersedes "Echo
+remains the default top-level mode")*. The learner build opens in Echo, so the
+open-link-to-an-oriented-view path is unchanged for someone arriving cold. The AUTHORING build opens
+in EXPLORE, because it opens on `None — full heart` — no view, no probe, and nothing for an echo
+panel to image. `DEFAULT_MODE` in `src/App.tsx` is the one place that answer lives.
 
-The echo panel is no longer UNMOUNTED for it. A stage that went from two columns to one and back on
-every visit to the state the app opens in is a stage that moves under the hand for a reason nobody
-asked for.
+**The authoring build OPENS in EXPLORE, on `None — full heart`, on the neutral presentation**
+*(owner decision, 2026-08-23)*: a whole upright chest with every layer drawn, the cut on and free,
+no probe, and one stage column. It is what the app IS before anybody has chosen anything, and it is
+the screen that makes the band's purpose obvious — the chest is there, the plane is not, and the
+chips are where you get one. It is still not a pack view or an exported slot. `?view=` overrides it,
+because a link that names a view is a request to be shown that view, and a view is a thing you look
+at in Echo.
+
+*(Supersedes "the echo panel is no longer UNMOUNTED for it", 2026-08-23.)* That clause put the
+neutral screen in ECHO with an echo panel saying it had nothing to image, so the stage would not go
+from two columns to one and back on every visit to the state the app opens in. The requirement it
+served is unchanged and is met by naming the mode instead: inside Echo, picking a view still never
+reflows the stage, and one column against two is now a MODE switch the user asked for.
+
+**`Level` is the standing cost of this.** It is ECHO-ONLY by a 2026-08-19 owner decision, so on the
+screen the app opens in it is dimmed — while the reason it was turned on by default was that upright
+is that screen's whole claim. The camera still ARRIVES levelled, because the neutral presentation is
+levelled; what is given up is staying level through the first drag. Recorded rather than resolved:
+`docs/observations.md` 76.
 
 - **Desktop / hospital desktop:** viewport and echo panel side by side, view rail persistent. This
   is the active interface target.
@@ -61,7 +74,8 @@ Query params, no SPA-routing hacks — the site is static and served from a subp
 ?a=<anatomy>&v=<view>&s=<sweep-pos>
 ```
 
-Wired today, pending that scheme: `?mode=explore` (Echo is the default), `?view=<view_id|index>`,
+Wired today, pending that scheme: `?mode=echo|explore` (the default is the build's — see above),
+`?view=<view_id|index>`,
 `?pack=<pack_id>`, `?freeze=1`, and `?polar=<scale>` — the last two developer controls, the latter
 for measuring whether the echo depends on the renderer's internal sampling.
 
@@ -72,6 +86,13 @@ pack cannot produce.
 - Params are read on load and written back as the user navigates. `replaceState`, not `pushState`:
   a mode toggle is not a navigation, and filling the back button with it would make Back mean
   something different here than everywhere else.
+- **A param is omitted when it equals the BUILD's default, not when it equals a fixed value**
+  *(2026-08-23)*. `?mode=` is dropped on `DEFAULT_MODE` and written otherwise, so a bare URL reopens
+  the screen it was copied from; dropping it on `echo` would have handed the authoring build a link
+  that says Echo and opens Explore.
+- **`?view=` is REMOVED while no view is on screen** *(2026-08-23)*. It used to be written from
+  `viewIndex` alone — a number the shell always has — so the authoring build's neutral screen wrote
+  `?view=` for a view it was not showing, and reloading that URL opened the view.
 - A link encodes anatomy + view + camera state. This is distribution mechanics, explicitly **not** a
   notes or session-export feature (`docs/mvp_scope.md` puts those out of MVP).
 - **Free-cut state is not a clinical claim and is not part of the saved view.** If free-cut state is
@@ -97,7 +118,9 @@ pack cannot produce.
    manipulate a different object — and is met positionally: every movable object is drawn, and what
    is under the pointer decides. The shell no longer owns a target indicator, because there is no
    target to indicate. It does own the **top-level mode** control and the **cutter mode** name,
-   both always visible.
+   both always visible. Since 2026-08-23 the cutter mode is STATED and never chosen — it is derived
+   from the top-level mode — so in Echo the name is the `echo plane` readout beside `Cut` rather than
+   a chip, and there is no chip there at all.
 3. **What the shell surfaces about the probe is a claim, and it is withdrawn when it stops being
    true.** *(Supersedes "'Align free cut to echo view' is surfaced here, as a copy-only action".)*
    The one-shot bridge is gone; the cutter has an Echo plane mode instead. Where the shell does
@@ -147,8 +170,10 @@ controls, 10 px inset, escape hatch bottom-right of each shelf. `tests/visual/vi
 measures all of it.
 
 `?mode=`, `?view=`, `?pack=`, `?freeze=1` and `?polar=` are read on load; `?mode=`, `?pack=` and —
-since 2026-08-23 — `?view=` are written back, so the band is shareable. The band is the selector and
-`?view=` is its starting position rather than the only route.
+since 2026-08-23 — `?view=` are written back, so the band is shareable. Each is written only when it
+differs from the default that would be assumed without it, and `?view=` is removed outright while no
+view is on screen. The band is the selector and `?view=` is its starting position rather than the
+only route.
 
 Not built: the pinned expandable provenance strip, the full `?a=`/`?v=`/`?s=` scheme, the
 normal-vs-lesion synced-camera toggle, and the inspector's proposed fourth **Authoring** tab — the

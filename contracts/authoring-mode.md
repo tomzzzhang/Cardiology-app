@@ -97,8 +97,16 @@ with authoring absent; ordinary platform work does not wait on that release chec
    The authoring-only **Prevent auto-rotation** mode removes the camera from that shared transition:
    selecting or recalling a saved view still animates the probe, wedge, cutter, and live echo on
    the same clock, while the current anatomy orientation stays exact. Manual camera controls —
-   orbit, Level, Match echo, Reset, and zoom — remain available. The toggle itself never moves the
-   heart; it is session-only, defaults off, and never enters a save or export.
+   orbit, Level, Match echo, Reset view, and zoom — remain available. The toggle itself never moves
+   the heart; it is session-only, defaults off, resets on a pack change but NOT on a view change,
+   and never enters a save or export.
+   *(Moved 2026-08-23, owner decision.)* It is no longer a row of this panel. It says which way the
+   anatomy faces, which is a presentation preference rather than an authoring action, so it lives on
+   the anatomy panel's DISPLAY row beside `Level` and the viewer owns its state — see
+   `contracts/viewer-core.md`. It is labelled `Hold` there because the row had 60 px free and its
+   name is 166 px; the full name is its hint, its title and its accessible name, and
+   `check:authoring-absent` still gates that string out of the learner bundle. What is left on this
+   panel is authoring ACTIONS and their state, which is what the panel is for.
    When the transition lands with the cutter enabled in Echo-plane mode, the visible half is
    reconciled once against the actual offset plane and current camera. This is the automatic form
    of Reverse for view presentation; manual Reverse remains sticky during ordinary orbit and is

@@ -52,7 +52,19 @@ dot(N, X - C) = s          closest point   Q = C + sN
 ## Interaction requirements
 
 **Navigation.** Drag orbits around `C`. Pan is a separate gesture. Wheel/pinch zooms the camera.
-Reset restores the pack's standard orientation.
+
+**`Reset view` is the CAMERA's, and nothing else's** *(owner decision, 2026-08-23; the approved
+design left the split open in its section 9 and this closes it)*. It returns the camera to the rest
+pose for what is on screen — a view's own framing where there is a view, and otherwise the NEUTRAL
+PRESENTATION below — and it leaves the cut plane exactly where it was put.
+
+It used to straighten the plane too, which made "put the camera back" and "throw away the cut I
+turned" one press: two intentions on one control, and the cut half is the one nobody asks for,
+because the reason to press it is that the camera is somewhere unhelpful. In Echo the plane was
+never the learner's to reset anyway — `Recenter` returns the probe and the plane follows it.
+
+**EXPLORE's free plane now has no way back, and that is a KNOWN GAP rather than a design.** No
+control was invented for it here; `docs/observations.md` 76 records it.
 
 **Horizon lock — ECHO ONLY, and off by default.** *(Owner decision, 2026-08-19; the same question
 as UI-6 and answered with it.)* Trackball orbit is the default everywhere and the ONLY option in
@@ -118,7 +130,15 @@ rib cage cropped at the panel edge.
 The camera rests looking posteriorly and a little toward the patient's left, levelled. Eight of the
 ten packs bind no `body-context`, so for those `modelToBody` is the identity and that direction is
 the MODEL's own `+Y` rather than a measured posterior — a presentation default, not an anatomical
-claim. It is the same footing `Level` already stands on, since `lockAxis` is scene `+Z` whether or
+claim.
+
+**It has ONE definition, in `src/viewer/neutralPresentation.ts`** *(2026-08-23)*, and both readers
+read it: the screen the app opens on and `Reset view`. They are the same screen and used to agree
+only because nobody had yet changed one of them — the direction was a local constant inside a
+3500-line effect, and the chest framing was the same arithmetic written twice, once for this rest
+and once for `Fit`. That module owns the camera — where it rests and how much it has to fit — and
+deliberately not the rest of the default screen: which layers are drawn, whether the cut is on and
+whether `Level` is on are per-control defaults a learner changes and a reset must not take back. It is the same footing `Level` already stands on, since `lockAxis` is scene `+Z` whether or
 not a registration says it is superior. One assumption, made once, rather than a default screen that
 only two packs get *(owner decision, 2026-08-23)*.
 
@@ -208,19 +228,34 @@ edge pair therefore gives two opposite controls rather than one doubled. Where t
 face-on the handle has no screen direction to move in, and the gesture falls back to tipping the
 edge the way a picture frame tips.
 
-**Cutter modes.** *(Supersedes the one-shot align bridge, 2026-08-19.)* The cutter is always in one
-of two named modes, and the name is on screen at all times:
+**Cutter modes — and WHICH ONE is not a choice.** *(Owner decision, 2026-08-23. Supersedes the
+two-state `cutter-mode` chip, which superseded the two radios, which superseded the one-shot align
+bridge of 2026-08-19.)* The cutter is always in one of two named modes, the name is on screen at all
+times, and the mode is **derived from the top-level mode** rather than held:
 
-- **Echo plane** — the cutter continuously follows the selected view's imaging plane as the sweep
-  scrubs. The rectangle is not drawn and the handles are neither rendered nor hittable: the plane is
-  not the learner's to move, and the wedge already shows where it is. The depth arrow is absent,
-  because in this mode there is no depth to choose.
-- **Free** — the cutter is the learner's, handles active, no relationship to the view claimed.
+- **Echo plane** — ECHO, with a view. The cutter continuously follows that view's imaging plane as
+  the sweep scrubs. The rectangle is not drawn and the handles are neither rendered nor hittable:
+  the plane is not the learner's to move, and the wedge already shows where it is. The depth arrow
+  is absent, because in this mode there is no depth to choose.
+- **Free** — EXPLORE, and Echo with no view selected. The cutter is the learner's, handles active,
+  no relationship to any view claimed.
 
-Switching to Free **adopts the current plane**, so the transition is continuous rather than a jump;
-switching back re-acquires the echo plane. The echo panel does **not** blank in Free mode: the mode
-name carries the distinction, which beats teaching it by an absence, and blanking on every stray
-drag would be hostile now that the plane is directly draggable.
+**The free plane is EXPLORE's**, and in Echo the `cutter-mode` chip does not appear at all. In Echo
+the cut IS the imaging plane: that relationship is the whole reason the two panels sit beside each
+other, and a control offering to break it was offering to make the picture beside the echo stop
+being a picture of the echo. Echo with no view is not a third mode — it is the absence of the thing
+Echo's cut follows, and the cutter is free there because there is no plane to follow.
+
+Deriving it also closed a hole the held version had: `setMode` forced the cutter free on the way out
+to Explore and nothing set it back on the way in, so Echo → Explore → Echo landed in Echo with a
+free plane.
+
+The NAME is still on screen in both modes, which `contracts/app-shell.md` rule 2 requires. In Echo
+the readout beside `Cut` says `echo plane` where a depth would be, because in that mode there is no
+depth to say; in Explore the chip states the one mode there is. Crossing between modes **adopts the
+current plane**, so the transition is continuous rather than a jump. The echo panel does **not**
+blank when the plane is free: the mode name carries the distinction, which beats teaching it by an
+absence.
 
 With no imaging view selected, the authoring presentation has no saved echo wedge. The probe,
 beam, and Echo-plane relationship are absent; the cutter is Free and starts off, leaving the whole
@@ -299,10 +334,22 @@ heart, and the beam follows interpolated endpoint aim points so it continues to 
 Pointer or wheel camera input ends the animation, lands the chosen pose exactly, and leaves the
 camera to the user; probe controls and all pose-saving controls are disabled while an intermediate
 plane is visible. The authoring-only depth rocker changes only `fan.depth_cm`, never the aperture or
-imaging plane. An authoring-only **Prevent auto-rotation** toggle removes the camera from automatic
+imaging plane. The authoring-only **Prevent auto-rotation** toggle removes the camera from automatic
 saved-view transitions: the probe/cutter/echo transition continues while the current anatomy angle
 stays exact. Manual orbit and the explicit camera controls remain available, and the toggle itself
 never moves the heart. This path is flag-gated authoring UI, not the deferred learner rail.
+
+*(Moved 2026-08-23, owner decision.)* It lives on the anatomy panel's **DISPLAY row, beside
+`Level`**, and no longer on the authoring strip. It says which way the anatomy faces, which is the
+same kind of statement `Level` makes, and it is not an authoring ACTION. It stays authoring-gated:
+the camera move it suppresses is real in both builds, but the learner build is archived and
+`check:authoring-absent` gates its label and its dataset out of that bundle by name.
+
+It is labelled **`Hold`** and its full name is in the hint, the title and the accessible name. That
+is a measurement, not a preference: the Display row has 60 px free in Echo, where the panel is half
+the stage, and a checkbox chip reading `Prevent auto-rotation` is 166 px with its gap — it pushed
+`Reset view` clean off the end of a row that clips. `docs/observations.md` 76 carries the numbers
+and what would have to change to get the words back.
 
 ## Per-structure visibility, and ISOLATE as the gesture
 
@@ -455,7 +502,8 @@ the Echo plane mode replaces it, and is a live relationship rather than a copy t
 ## Definition of done
 
 Orbit/zoom around `C` with no polar clamp; positional drag dispatch with every movable object drawn;
-infinite clipping with solid caps and an optional ghost of the removed half; two named cutter modes;
+infinite clipping with solid caps and an optional ghost of the removed half; two named cutter modes,
+each derived from the top-level mode rather than chosen;
 depth control synchronized across slider, wheel and readout; pointer-class handling in one place.
 Works against the stub pack — viewer-core does not depend on the wave 1 model-pipeline slice.
 Outstanding for the desktop platform: labels and measurement. Pinch zoom, two-finger pan, and

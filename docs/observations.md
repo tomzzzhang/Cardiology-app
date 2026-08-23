@@ -2933,3 +2933,76 @@ invention; the two clicks of press and the forty millimetres of lift are now two
 same kind, named in `freeProbe.ts` as `PRESS_INTO_SKIN_MM` and `LIFT_OFF_SKIN_LIMIT_MM`. The
 off-skin badge is still on the anatomy panel as well as the echo, which is now belt and braces
 rather than the wrong panel.
+
+---
+
+## 76. Four rulings on modes and controls, and the two things they left behind
+
+**Where.** The 3D anatomy panel's Cut and Display rows, and the screen the authoring build opens on.
+
+Four owner decisions, all 2026-08-23, all UI. Two of them leave something behind that is worth
+looking at rather than worth fixing in the same run.
+
+**`Reset view` is the camera's, and only the camera's.** It used to straighten the cut plane too.
+That made "put the camera back" and "throw away the cut I turned" one press — two intentions on one
+control, and the cut half is the one nobody asks for, because the reason to press it is that the
+camera is somewhere unhelpful. Design section 9 asked whether to split it; this is the answer.
+
+**The screen it returns to has one definition now.** `src/viewer/neutralPresentation.ts` holds the
+rest direction and the chest framing, and both the opening screen and `Reset view` read it. They
+were already the same screen; they agreed because nobody had yet changed one of them. The direction
+was a local constant inside a 3500-line effect and the chest framing was the same arithmetic written
+twice — once for the neutral rest and once for `Fit`.
+
+**KNOWN GAP: Explore's free plane has no way back.** In Echo the cut is the imaging plane and
+`Recenter` returns the probe, so the plane comes back with it. In Explore there is no probe, and now
+no cut reset either — turn the plane somewhere unhelpful and the only way to a sensible one is to
+turn it back by hand, or reload. No control was invented for it: what that control should be —
+whether it belongs on the Cut row, whether it should restore `interaction.free_cut` or scene `+Z`,
+and whether it is one press or part of a wider "reset the model settings" — is a decision, not an
+omission to patch quietly. **What to look at:** in Explore, drag a cut handle a long way, then press
+`Reset view`. The camera comes back and the plane does not, which is correct and is also the gap.
+
+**The free plane is Explore's, and Echo has no cutter chip.** In Echo the cut is always the imaging
+plane: that relationship is the whole reason the two panels sit beside each other, and a control
+offering to break it was offering to make the picture beside the echo stop being a picture of the
+echo. The mode is derived from the top-level mode rather than held, which also closed a hole nobody
+had reported — `setMode` forced the cutter free on the way out to Explore and nothing set it back on
+the way in, so Echo → Explore → Echo landed in Echo with a free plane. **What to look at:** the Cut
+row's readout in Echo says `echo plane` where a depth would be; that is where the mode's NAME lives
+now. Make the round trip and it still does.
+
+**The app opens in Explore, and the row it opens with cost the words on one control.**
+`Prevent auto-rotation` moved out of the authoring strip into the DISPLAY row beside `Level`,
+because it says which way the anatomy faces rather than doing anything to a view. It does not fit.
+Measured in the running authoring build at 1440 x 900:
+
+| | px |
+|---|---|
+| Display row content width | 437 |
+| `DISPLAY` gutter + Beam + Level + Match echo + Reset view, with gaps | 377 |
+| free | **60** |
+| a checkbox chip reading `Prevent auto-rotation`, with its gap | **166** |
+| the same chip reading `Hold` | 70 |
+| a two-state chip, no checkbox, reading `Hold` | **53** |
+
+There is nowhere to take 106 px from. `DISPLAY` is 50 px of text in a 46 px gutter, so the gutter
+cannot narrow the way the echo panel's shorter `PROBE` did; and pinning the escape hatch out of the
+flex flow wants the same width back as right padding, or the row runs under it. So the control is a
+two-state chip labelled `Hold`, and its name is in its hint, its title and its accessible name —
+where `check:authoring-absent` can still find the string it gates on. **What to look at:** the row
+reads `Beam · Level · Hold · Match echo · Reset view` and does not clip. Whether `Hold` is the right
+word, and whether the row should instead give something up, is the owner's.
+
+**And `Level` is dimmed on the screen the app opens in.** `Level` is Echo-only by a 2026-08-19
+decision, and the reason it was turned ON by default on 2026-08-23 was that upright is the opening
+screen's whole claim. Opening in Explore puts those two together: the camera still ARRIVES levelled,
+because the neutral presentation is levelled, and the first drag gives it up. Nothing was changed
+for it — extending the lock into Explore would reverse the older decision, and that is not this
+run's to make.
+
+**Two small ones.** The `?view=` param was written from `viewIndex` alone, a number the shell always
+has, so the neutral screen wrote a link to a view it was not showing; reloading it opened the view.
+It is removed while no view is on screen. And `?mode=` is now dropped when it matches the BUILD's
+default rather than when it matches `echo`, or a bare link copied from the authoring build's Echo
+would have reopened in Explore.
