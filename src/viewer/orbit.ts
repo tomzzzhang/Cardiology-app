@@ -63,10 +63,22 @@ export function orbitPose(orientation: THREE.Quaternion, radius: number): OrbitP
 /**
  * Turntable orientation for `yaw` and `pitch`, in radians.
  *
- * Kept as the way the RESET pose is stated: "a bit round and a bit up" is
- * easier to author and to read than a quaternion. `YXZ` applies pitch about X
- * first and yaw about world Y second, which is what makes yaw a turntable
- * rather than a roll; pitch is negated so increasing pitch raises the camera.
+ * `YXZ` applies pitch about X first and yaw about world Y second, which is what
+ * makes yaw a turntable rather than a roll; pitch is negated so increasing pitch
+ * raises the camera.
+ *
+ * **NOT a way to state a rest pose in this scene** *(2026-08-23)*. A turntable
+ * is built about world **+Y**, and the scene is rendered in the BODY frame where
+ * superior is **+Z** — so a pose authored here is levelled against the wrong
+ * axis. `PackViewer` used to hold `orientationFromYawPitch(0.9, 0.35)` as the
+ * camera's rest, and in body space that is twelve degrees past level and rolled:
+ * screen-up measured -0.21 against superior, a camera on its side and slightly
+ * upside-down, which `Reset view` landed on every time a view was open. The rest
+ * pose is `neutralPresentation.ts` now, which states a DIRECTION and an up axis
+ * and so cannot be levelled against the wrong one.
+ *
+ * What is left here is a compact way to author an arbitrary orientation for a
+ * test, which is what every remaining caller uses it for.
  */
 export function orientationFromYawPitch(yaw: number, pitch: number): THREE.Quaternion {
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));

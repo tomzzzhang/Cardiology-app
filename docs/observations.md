@@ -3176,3 +3176,44 @@ say, which is why the reason travels as its own prop.
 **What to look at.** Switch to Explore: the whole band greys, the chip you were on stays legible but
 dim, and hovering any chip says why. Switch back to Echo and it is a selector again. The selected
 chip stays lit through the trip — it is what you will be looking at when you return.
+
+---
+
+## 81. Reset view landed the camera on its side whenever a view was open
+
+**Where.** Echo, any pack, any view. Orbit anywhere, press `Reset view`.
+
+Reported from the app: reset view is not resetting to the upright position. It was not, and the
+reason is a constant that stopped being true when the scene moved into the body frame.
+
+The rest pose had two branches. With no view it was the neutral presentation — upright, front-on,
+correct. With a view it was `orientationFromYawPitch(0.9, 0.35)`, and a turntable pose is built
+about world **+Y**. That was the up axis while the scene was rendered in model space. The scene is
+rendered in the BODY frame now, where superior is **+Z**, so those same two angles describe a camera
+twelve degrees past level and rolled: measured, screen-up was **-0.21** against superior — on its
+side and slightly upside-down. Every `Reset view` in Echo landed there.
+
+Nothing about it was a policy question, so nothing was decided: there is one rest pose now and it is
+the neutral presentation, which states a DIRECTION and an up axis and therefore cannot be levelled
+against the wrong one. Both resets measure identically: screen-up `0.996` against superior, eye at
+`[0.337, -0.937, 0.094]`, from Explore and from a view alike.
+
+**What is NOT folded in with it** is the framing. A view still frames on its heart and its probe and
+only the neutral screen frames the chest. `Reset view` means "put the camera back", not "give up the
+view I am on" — pressing it while studying B1 should not pull out to a whole-chest shot.
+
+**Why nothing caught it.** The only orientation the viewer published was
+`data-authoring-camera-orientation`, which `check-authoring-absent` keeps out of the learner bundle
+by name — so the browser suite, which runs that bundle, had no way to see where the camera was
+pointing. There is a `data-camera-level` seam in BOTH builds now: screen-up dotted with superior,
+one number, and it is the number that was wrong. The new browser test tilts the camera on two axes
+and asserts the reset lands above `0.99` in Echo and in Explore, and that the two land on the same
+value. Checked against the old code first — it fails on it.
+
+**And the trap is signposted.** `orientationFromYawPitch` stays in `orbit.ts`, because twenty-five
+test call sites use it to author an arbitrary orientation compactly, which is a fine use. Its own
+doc used to say it was "the way the RESET pose is stated". It now says why it is not.
+
+**What to look at.** In Echo on any view, drag the model somewhere awkward — including rolling it —
+and press `Reset view`. The heart should come back facing you, upright, at the same angle the app
+opens on, without the framing changing to the whole chest.

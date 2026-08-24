@@ -2283,6 +2283,57 @@ test('Reset view moves the camera and leaves the cut exactly where it was', asyn
   expect(await page.getByTestId('cut-readout').textContent()).toBe(depth);
 });
 
+/**
+ * `Reset view` lands UPRIGHT, and it lands in the same place from anywhere.
+ *
+ * It did not. With a view on screen the rest pose was
+ * `orientationFromYawPitch(0.9, 0.35)` — a turntable pose, and a turntable is
+ * built about world +Y, which was the up axis back when the scene was rendered
+ * in model space. It is rendered in the BODY frame now, where superior is +Z, so
+ * those two angles came out twelve degrees past level and rolled: screen-up
+ * measured -0.21 against superior, a camera on its side and slightly
+ * upside-down, every time `Reset view` was pressed in Echo.
+ *
+ * `data-camera-level` is screen-up dotted with superior, published in both
+ * builds for exactly this. The only other orientation the viewer publishes is
+ * the authoring one, which `check-authoring-absent` keeps out of the learner
+ * bundle by name — so nothing could see this number, which is why nothing
+ * caught it.
+ */
+test('Reset view lands the camera upright, from any mode and any angle', async ({ page }) => {
+  test.slow();
+  const viewer = page.getByTestId('anatomy-viewer');
+
+  const tilt = async () => {
+    // Two drags on different axes, so the camera is genuinely rolled rather
+    // than merely turned: one horizontal drag alone leaves the horizon level.
+    await dragFrom(page, await emptySpot(page), 150, 110);
+    await dragFrom(page, await emptySpot(page), -120, 90);
+    expect(Number(await viewer.getAttribute('data-camera-level')))
+      .toBeLessThan(0.9);
+  };
+
+  const resetIsUpright = async (where: string) => {
+    await page.getByTestId('cut-reset').click();
+    await expect.poll(
+      async () => Number(await viewer.getAttribute('data-camera-level')),
+      { message: `Reset view left the camera off level in ${where}`, timeout: 8000 },
+    ).toBeGreaterThan(0.99);
+  };
+
+  // ECHO, on a view. This is the case that was broken.
+  await tilt();
+  await resetIsUpright('Echo on a view');
+  const fromEcho = await viewer.getAttribute('data-camera-level');
+
+  // EXPLORE, which was already right — and must land in the SAME place, which
+  // is the whole point of the rest pose having one definition.
+  await enterExplore(page);
+  await tilt();
+  await resetIsUpright('Explore');
+  expect(await viewer.getAttribute('data-camera-level')).toBe(fromEcho);
+});
+
 test('a chest that fails to load leaves the heart and the echo working', async ({ page }) => {
   // The context asset is the only thing that fails. Everything the learner came
   // for has to survive it, and the app has to say so rather than silently

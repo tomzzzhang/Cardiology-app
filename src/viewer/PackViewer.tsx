@@ -58,7 +58,6 @@ import {
   lockedDragOrientation,
   glideStep,
   orbitPose,
-  orientationFromYawPitch,
   shortestTarget,
 } from './orbit.ts';
 import { frameDistance, neutralOrientation } from './neutralPresentation.ts';
@@ -883,28 +882,35 @@ export default function PackViewer({
     const lockAxis = new THREE.Vector3(0, 0, 1);
     let pivot = new THREE.Vector3();
     let radius = 400;
-    /*
+    /**
+     * WHERE THE CAMERA RESTS. One answer, whatever is on screen.
+     *
      * The camera's orientation is held whole rather than as yaw and pitch. Two
      * angles cannot express a roll, and "match echo orientation" has to be able
      * to set an arbitrary basis; rebuilding from angles is also what created
      * the pole that pitch used to be clamped away from. See `orbit.ts`.
-     */
-    const REST = orientationFromYawPitch(0.9, 0.35);
-
-    /**
-     * Where the camera rests, which depends on WHAT IS ON SCREEN rather than on
-     * which pack it is.
      *
-     * A view rests where it always has: framed on the heart and its probe. With
-     * no view the rest is THE NEUTRAL PRESENTATION, and its definition lives in
-     * `neutralPresentation.ts` — one place, read both by the screen the app
-     * opens on and by `Reset view`, so the two cannot come to disagree.
+     * *(Fixed 2026-08-23.)* With a view on screen this used to return
+     * `orientationFromYawPitch(0.9, 0.35)` — a TURNTABLE pose, and a turntable
+     * is built about world **+Y**. That was the up axis back when the scene was
+     * rendered in model space. It is rendered in the BODY frame now, where
+     * superior is **+Z**, so those two angles came out twelve degrees past level
+     * and rolled: measured, the screen-up axis was -0.21 against superior, which
+     * is a camera lying on its side and slightly upside-down. `Reset view` in
+     * Echo landed there every time, which is not a rest pose, it is a stale
+     * constant.
+     *
+     * So there is one rest and it is THE NEUTRAL PRESENTATION, defined in
+     * `neutralPresentation.ts`. The opening screen and `Reset view` read the one
+     * definition, which is what makes it impossible for them to disagree.
+     *
+     * What is NOT folded in here is the framing. `framingRadius` still frames a
+     * view on its heart and its probe, and only the neutral screen on the chest:
+     * `Reset view` is "put the camera back", not "give up the view I am on".
      */
-    const restOrientation = () => (
-      imagingViewActive ? REST : neutralOrientation(lockAxis)
-    );
+    const restOrientation = () => neutralOrientation(lockAxis);
 
-    let orientation = REST.clone();
+    let orientation = restOrientation().clone();
 
     const applyCamera = () => {
       const pose = orbitPose(orientation, radius);
@@ -1436,6 +1442,17 @@ export default function PackViewer({
       host.dataset.pointerClass = coarse ? 'coarse' : 'fine';
       host.dataset.cutterMode = cutter;
       host.dataset.viewerMode = viewerMode;
+      /*
+       * HOW LEVEL THE CAMERA IS: screen-up against superior, 1 when upright.
+       *
+       * A seam in BOTH builds, deliberately. "The rest pose is level" is a claim
+       * nothing could check: the only published orientation is the authoring
+       * one, which `check-authoring-absent` keeps out of the learner bundle by
+       * name, so `Reset view` landing twelve degrees past level and rolled went
+       * unnoticed until somebody looked at it. One number, and it is the number
+       * that was wrong.
+       */
+      host.dataset.cameraLevel = camera.up.dot(lockAxis).toFixed(3);
       const handles = handleScreenPositions();
       if (handles.length > 0) {
         host.dataset.cutHandles = JSON.stringify(

@@ -54,9 +54,21 @@ dot(N, X - C) = s          closest point   Q = C + sN
 **Navigation.** Drag orbits around `C`. Pan is a separate gesture. Wheel/pinch zooms the camera.
 
 **`Reset view` is the CAMERA's, and nothing else's** *(owner decision, 2026-08-23; the approved
-design left the split open in its section 9 and this closes it)*. It returns the camera to the rest
-pose for what is on screen — a view's own framing where there is a view, and otherwise the NEUTRAL
-PRESENTATION below — and it leaves the cut plane exactly where it was put.
+design left the split open in its section 9 and this closes it)*. It returns the camera to the
+NEUTRAL PRESENTATION below — **one rest pose, whatever is on screen** — and it leaves the cut plane
+exactly where it was put.
+
+*(Corrected 2026-08-23.)* There used to be a second rest for when a view was open,
+`orientationFromYawPitch(0.9, 0.35)`. A turntable pose is built about world `+Y`, which was the up
+axis while the scene was rendered in model space; it is rendered in the BODY frame now, where
+superior is `+Z`, so those two angles come out twelve degrees past level and rolled — measured
+screen-up `-0.21` against superior, a camera on its side and slightly upside-down. `Reset view` in
+Echo landed there every time. That is a stale constant rather than a rest pose, and one rest pose is
+what "the opening screen and `Reset view` read one definition" was for.
+
+The FRAMING is not folded in with it. `framingRadius` still frames a view on its heart and its
+probe, and only the neutral screen on the chest: `Reset view` means "put the camera back", not "give
+up the view I am on".
 
 It used to straighten the plane too, which made "put the camera back" and "throw away the cut I
 turned" one press: two intentions on one control, and the cut half is the one nobody asks for,
