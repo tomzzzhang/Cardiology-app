@@ -187,6 +187,15 @@ the first in-app way to choose a view. The **stage**, two equal columns in Echo 
 A collapsed **Model settings** strip below the stage. And a 300 px **inspector** on the right,
 three tabs collapsing to a 26 px rail.
 
+**A TOGGLE IS ITS CHIP** *(owner decision, 2026-08-23)*. Every two-state control on the shelf used
+to be a label wrapping a 12 px checkbox: the state lived in a square a twentieth of the control's
+area, in a blue that means nothing else in this palette, while the chip around it looked identical
+on or off. They are `role="switch"` chips now — grey when off, and the accent border, lifted ground
+and weight of `chip--on` when on. Three steps, ordered: an OFF toggle is grey, an ACTION is at
+normal chip brightness, an ON toggle is brighter still. Off is the only one of the three that is a
+STATE rather than an invitation, so it is the one that recedes. `chip--off`, a quarter opaque,
+remains what "unavailable in this mode" looks like and is a different question.
+
 The centred column is 1240 px, everything fits one 1440 x 900 screen, and only the inspector's list
 scrolls. The two panels share one skeleton: 32 px caption, `flex` image, 120 px shelf, 28 px
 controls, 10 px inset, escape hatch bottom-right of each shelf. `tests/visual/viewer.spec.ts`

@@ -3217,3 +3217,39 @@ doc used to say it was "the way the RESET pose is stated". It now says why it is
 **What to look at.** In Echo on any view, drag the model somewhere awkward — including rolling it —
 and press `Reset view`. The heart should come back facing you, upright, at the same angle the app
 opens on, without the framing changing to the whole chest.
+
+---
+
+## 82. Every toggle is a chip now, and the blue square is gone
+
+**Where.** All three rows of the anatomy shelf: Cut, Ghost, Skin, Skeleton, Lungs, Beam, Level — and
+`Hold`, which is where it came from.
+
+`Hold` was written as a two-state chip for a reason that had nothing to do with taste: the Display
+row had 60 px free and a checkbox costs 18 px of box the row did not have. Seen beside the others,
+the owner preferred it, and it is now the only idiom.
+
+What it replaces is worth naming, because it was never good. Every other toggle was a `<label>`
+wrapping a 12 px `<input type=checkbox>`: the state lived in a square a twentieth of the control's
+area, drawn in a blue (`--box-on`, `#4f8fd9`) that means nothing else anywhere in this palette, and
+the chip around it looked identical whether the thing was on or off. So the eye had to find a small
+square inside a large control and know what that particular blue meant.
+
+**Three steps, and the order is the point.** An OFF toggle is grey (`--val`), an ACTION is at normal
+chip brightness, an ON toggle is brighter still with the accent border and the weight. Off is the
+only one of the three that is a STATE rather than an invitation, so it is the one that recedes — an
+action is always available and should not read as switched off. `chip--off` at a quarter opacity is
+untouched and still means "no meaning in this mode", which is a different question from "off".
+
+**`role="switch"`, not a styled div.** The state is on `aria-checked`, which is what a screen reader
+reads and what the browser suite now asserts — `check()` and `uncheck()` want an input element, so
+`setToggle` and `expectToggle` replaced eleven call sites and press only when the state is not
+already the one asked for, which is what `check()` did.
+
+**The 28 px row metric survives it.** `tests/visual/viewer.spec.ts`'s skeleton test measures every
+control in both shelves and requires one height; the chips measure 28 px, as the labels did.
+
+**What to look at.** In Echo on a view: Cut, Ghost, Skin, Skeleton, Lungs and Level are outlined and
+white; Beam and Hold are grey. Press any of them and the whole control changes, not a corner of it.
+Switch to Explore and Beam, Level and Match echo go quarter-opaque, which is a third look and reads
+as neither on nor off — which is correct, because there they are neither.

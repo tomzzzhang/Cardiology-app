@@ -52,7 +52,6 @@
   --warn-border: #5a4a28;
   --bad: #ff7b72;
   --bad-bg: #3a1f1f;
-  --box-on: #4f8fd9;
   --band: #2f4a6b;
   --track: #222a3388;
   --accent: #b85a56;
@@ -200,7 +199,6 @@ body {
   overflow: hidden;
 }
 
-
 .topbar__name {
   font-weight: 700;
   font-size: 0.92rem;
@@ -294,10 +292,12 @@ body {
 /* --------------------------------------------------------------------------
    The shared control idioms
 
-   `chip` for anything pressable, `box` for the state a chip carries, `tab` for
-   a choice among a small set, `vchip` for a view on the band, `step` for a
-   number with two buttons, `gut` for a row or tier label, `val` for a number
-   the app is telling you.
+   `chip` for anything pressable — plus `chip--on` when that chip is a toggle
+   that is on — `tab` for a choice among a small set, `vchip` for a view on the
+   band, `step` for a number with two buttons, `gut` for a row or tier label,
+   `val` for a number the app is telling you.
+
+   There is no separate `box`. A toggle IS its chip; see `chip--on` below.
    -------------------------------------------------------------------------- */
 
 .gut {
@@ -372,6 +372,27 @@ body {
   cursor: not-allowed;
 }
 
+/*
+ * A TOGGLE IS THE CHIP, not a box inside it *(owner decision, 2026-08-23)*.
+ *
+ * Every two-state control on the shelf used to be a label wrapping a 12 px
+ * checkbox: the state lived in a square that is a twentieth of the control's
+ * area, in a blue that means nothing else in this palette, while the chip
+ * around it looked identical on or off. The `Hold` chip was written as a
+ * two-state chip because the Display row had no room for a box, the owner
+ * preferred it on sight, and it is now the one idiom.
+ *
+ * Three steps, and they are ordered: an OFF toggle is grey, an ACTION is at
+ * normal chip brightness, an ON toggle is brighter still with the accent border
+ * and the weight. That ordering is deliberate — off is the only one of the
+ * three that is a STATE rather than an invitation, so it is the one that
+ * recedes. None of them is `chip--off`, which is a quarter opaque and means
+ * unavailable.
+ */
+.chip[role='switch'][aria-checked='false'] {
+  color: var(--val);
+}
+
 .chip--on {
   border-color: var(--on);
   background: #1d2836;
@@ -412,31 +433,6 @@ body {
   height: 18px;
   padding: 0 0.35rem;
   font-size: 0.62rem;
-}
-
-/* The state a chip carries, drawn as a box rather than as a native checkbox:
-   the native control cannot be sized to the 28 px row and brings its own
-   platform look to a screen that has one of its own. */
-.box {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  margin: 0;
-  border-radius: 3px;
-  border: 1px solid #566270;
-  background: var(--image);
-  flex: none;
-  cursor: inherit;
-}
-
-.box:checked {
-  background: var(--box-on);
-  border-color: var(--box-on);
-}
-
-.box:focus-visible {
-  outline: 2px solid var(--on);
-  outline-offset: 1px;
 }
 
 .tab {

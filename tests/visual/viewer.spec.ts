@@ -95,6 +95,26 @@ async function enterExplore(page: Page): Promise<void> {
 }
 
 /**
+ * Set a two-state chip, and assert it took.
+ *
+ * Every toggle on the shelf is a `role="switch"` CHIP since 2026-08-23 — a chip
+ * that is on, rather than a chip wrapping a 12 px checkbox — so `check()` and
+ * `uncheck()`, which want an input element, no longer apply to any of them.
+ * Idempotent the way `check()` was: it presses only when the state is not
+ * already the one asked for.
+ */
+async function setToggle(page: Page, testId: string, on: boolean): Promise<void> {
+  const control = page.getByTestId(testId);
+  if (await control.getAttribute('aria-checked') !== String(on)) await control.click();
+  await expect(control, testId).toHaveAttribute('aria-checked', String(on));
+}
+
+/** What a two-state chip says it is — the attribute a screen reader reads. */
+function expectToggle(page: Page, testId: string, on: boolean) {
+  return expect(page.getByTestId(testId), testId).toHaveAttribute('aria-checked', String(on));
+}
+
+/**
  * Get to the FREE cut plane, which since 2026-08-23 means: go to Explore.
  *
  * There is no cutter-mode control any more. The two radios became a two-state
@@ -460,7 +480,7 @@ test('the orbit is not clamped at the poles', async ({ page }) => {
    * test is about the unlocked trackball, which is what Explore always uses and
    * what Echo uses with `Level` off.
    */
-  await page.getByTestId('horizon-lock').uncheck();
+  await setToggle(page, 'horizon-lock', false);
   await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-horizon-lock', 'off');
 
   await dragBy(250);
@@ -1037,7 +1057,7 @@ test('Explore drops the probe entirely, and keeps the notice', async ({ page }) 
     .toContainText('not for diagnostic use');
 
   // The cutter still works here — this is the mode for inspecting the model.
-  await page.getByTestId('cut-enabled').check();
+  await setToggle(page, 'cut-enabled', true);
   expect(await waitForHandles(page)).toHaveLength(4);
 });
 
@@ -1190,15 +1210,15 @@ test('the cut renders solid caps, not a hollow shell', async ({ page }) => {
   // Forty wheel events, each forcing a full redraw with a stencil cap pass per
   // structure. Slow under headless software GL when the suite runs in parallel.
   test.slow();
-  await expect(page.getByTestId('cut-enabled')).toBeChecked();
+  await expectToggle(page, 'cut-enabled', true);
   /*
    * Both overlays off first. The beam dim multiplies the cap colour everywhere
    * the beam does not reach, and the ghost lays the removed half back over the
    * cut at 7% — either would defeat an exact-match test for reasons that have
    * nothing to do with whether the cap is solid.
    */
-  await page.getByTestId('beam-dim').uncheck();
-  await page.getByTestId('ghost-cutaway').uncheck();
+  await setToggle(page, 'beam-dim', false);
+  await setToggle(page, 'ghost-cutaway', false);
   /*
    * Then EXPLORE, because the depth this test moves is only the learner's on
    * the free plane and the free plane is Explore's since 2026-08-23. The beam
@@ -1600,13 +1620,13 @@ test('the horizon lock is offered in Echo only, and defaults on', async ({ page 
    * upright is the claim it is making: body `+Z` held vertical under orbit is
    * what makes it a chest rather than a shape.
    */
-  await expect(page.getByTestId('horizon-lock')).toBeChecked();
+  await expectToggle(page, 'horizon-lock', true);
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'on');
 
-  await page.getByTestId('horizon-lock').uncheck();
+  await setToggle(page, 'horizon-lock', false);
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
 
-  await page.getByTestId('horizon-lock').check();
+  await setToggle(page, 'horizon-lock', true);
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'on');
 
   /*
@@ -1622,7 +1642,7 @@ test('the horizon lock is offered in Echo only, and defaults on', async ({ page 
    */
   await page.getByTestId('mode-explore').click();
   await expect(page.getByTestId('horizon-lock')).toBeDisabled();
-  await expect(page.getByTestId('horizon-lock')).not.toBeChecked();
+  await expectToggle(page, 'horizon-lock', false);
   await expect(viewer).toHaveAttribute('data-horizon-lock', 'off');
 });
 
@@ -2102,7 +2122,7 @@ test('the learner build opens no IndexedDB database at all', async ({ page }) =>
   // happened yet": move the probe on two axes, cut, and switch modes.
   await stepFan(page, 'up', 3);
   await page.getByTestId('probe-roll-up').click();
-  await page.getByTestId('cut-enabled').uncheck();
+  await setToggle(page, 'cut-enabled', false);
   await page.getByTestId('mode-explore').click();
 
   const databases = await page.evaluate(async () => {
@@ -2154,7 +2174,7 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
    */
   await expect(page.getByTestId('chest-show')).toHaveCount(0);
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await expect(page.getByTestId(control), control).toBeChecked();
+    await expectToggle(page, control, true);
   }
   await expect(page.getByTestId('chest-fit')).toBeEnabled();
 
@@ -2170,19 +2190,19 @@ test('the reference chest is scene context and never anatomy', async ({ page }) 
 
   // Each group toggles without disturbing the heart.
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await page.getByTestId(control).uncheck();
+    await setToggle(page, control, false);
     await expect(viewer).toHaveAttribute('data-drawn-structures', before.drawn ?? '');
-    await page.getByTestId(control).check();
+    await setToggle(page, control, true);
   }
 
   // Fit dims when there is nothing left to fit — the three children it would
   // have had a parent for.
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await page.getByTestId(control).uncheck();
+    await setToggle(page, control, false);
   }
   await expect(page.getByTestId('chest-fit')).toBeDisabled();
   for (const control of ['chest-skin', 'chest-skeleton', 'chest-lungs']) {
-    await page.getByTestId(control).check();
+    await setToggle(page, control, true);
   }
   await expect(page.getByTestId('chest-fit')).toBeEnabled();
 
@@ -2252,7 +2272,7 @@ test('an explicit Fit frames the chest, and Reset gives the heart back', async (
 test('Reset view moves the camera and leaves the cut exactly where it was', async ({ page }) => {
   test.slow();
   await enterExplore(page);
-  await expect(page.getByTestId('cut-enabled')).toBeChecked();
+  await expectToggle(page, 'cut-enabled', true);
 
   const box = await panelOrigin(page);
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

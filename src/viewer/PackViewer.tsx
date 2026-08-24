@@ -3008,6 +3008,17 @@ export default function PackViewer({
    */
   const depthLocked = cutterMode === 'echo';
 
+  /**
+   * The class every two-state chip on the shelf wears.
+   *
+   * `on` is the STATE and `available` is whether the control means anything
+   * here — two different questions that the old checkbox answered with one
+   * `disabled` attribute and a blue square. `chip--off` is a quarter opaque and
+   * says "not in this mode"; `chip--on` says "this is switched on".
+   */
+  const toggleClass = (on: boolean, available = true): string =>
+    `chip${on ? ' chip--on' : ''}${available ? '' : ' chip--off'}`;
+
   /*
    * A different model, or a new revision of the same one, starts on the default
    * presentation. Keyed on the PACK and not on the view: holding the anatomy
@@ -3346,20 +3357,18 @@ export default function PackViewer({
       <div className="shelf" data-testid="anatomy-shelf">
         <div className="row" data-testid="row-cut">
           <span className="gut">Cut</span>
-          <label
-            className="chip"
+          <button
+            type="button"
+            role="switch"
+            aria-checked={cutEnabled}
+            className={toggleClass(cutEnabled)}
+            onClick={() => setCutEnabled(!cutEnabled)}
             data-hint="Cut the model open on the plane."
             title="Cut the model open on the plane."
+            data-testid="cut-enabled"
           >
-            <input
-              type="checkbox"
-              className="box"
-              checked={cutEnabled}
-              onChange={(event) => setCutEnabled(event.target.checked)}
-              data-testid="cut-enabled"
-            />
             Cut
-          </label>
+          </button>
 
           {/* The readout, and no slider: the depth arrow in the scene replaced
               it. A slider is a fine control for a number and a poor one for a
@@ -3376,21 +3385,19 @@ export default function PackViewer({
             {depthLocked ? 'echo plane' : `${cutOffset.toFixed(1)} ${pack.meshes.units}`}
           </output>
 
-          <label
-            className={cutEnabled ? 'chip' : 'chip chip--off'}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ghostCutaway}
+            className={toggleClass(ghostCutaway, cutEnabled)}
+            onClick={() => setGhostCutaway(!ghostCutaway)}
+            disabled={!cutEnabled}
             data-hint="Draw the half the cut removes as a faint shell."
             title="Draw the half the cut removes as a faint shell."
+            data-testid="ghost-cutaway"
           >
-            <input
-              type="checkbox"
-              className="box"
-              checked={ghostCutaway}
-              onChange={(event) => setGhostCutaway(event.target.checked)}
-              disabled={!cutEnabled}
-              data-testid="ghost-cutaway"
-            />
             Ghost
-          </label>
+          </button>
 
           <button
             type="button"
@@ -3438,23 +3445,21 @@ export default function PackViewer({
           {bodyAvailable ? (
             <>
               {(['skin', 'skeleton', 'lungs'] as ChestControl[]).map((control) => (
-                <label
+                <button
                   key={control}
-                  className="chip"
+                  type="button"
+                  role="switch"
+                  aria-checked={chestGroups[control]}
+                  className={toggleClass(chestGroups[control])}
+                  onClick={() => setChestGroups((previous) => ({
+                    ...previous, [control]: !previous[control],
+                  }))}
                   data-hint={`Draw the reference chest's ${control}.`}
                   title={`Draw the registered reference chest's ${control} around the heart.`}
+                  data-testid={`chest-${control}`}
                 >
-                  <input
-                    type="checkbox"
-                    className="box"
-                    checked={chestGroups[control]}
-                    onChange={(event) => setChestGroups((previous) => ({
-                      ...previous, [control]: event.target.checked,
-                    }))}
-                    data-testid={`chest-${control}`}
-                  />
                   {control === 'skin' ? 'Skin' : control === 'skeleton' ? 'Skeleton' : 'Lungs'}
-                </label>
+                </button>
               ))}
 
               {/* Dims with the three above it, because there is nothing to fit
@@ -3485,37 +3490,33 @@ export default function PackViewer({
         <div className="row" data-testid="row-display">
           <span className={imagingEchoMode ? 'gut' : 'gut gut--off'}>Display</span>
 
-          <label
-            className={imagingEchoMode ? 'chip' : 'chip chip--off'}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={beamDim && imagingEchoMode}
+            className={toggleClass(beamDim && imagingEchoMode, imagingEchoMode)}
+            onClick={() => setBeamDim(!beamDim)}
+            disabled={!imagingEchoMode}
             data-hint="Dim the tissue the beam does not reach."
             title="Dim the tissue the beam does not reach."
+            data-testid="beam-dim"
           >
-            <input
-              type="checkbox"
-              className="box"
-              checked={beamDim && imagingEchoMode}
-              onChange={(event) => setBeamDim(event.target.checked)}
-              disabled={!imagingEchoMode}
-              data-testid="beam-dim"
-            />
             Beam
-          </label>
+          </button>
 
-          <label
-            className={echoMode ? 'chip' : 'chip chip--off'}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={horizonLock && echoMode}
+            className={toggleClass(horizonLock && echoMode, echoMode)}
+            onClick={() => setHorizonLock(!horizonLock)}
+            disabled={!echoMode || poseTransitioning}
             data-hint="Hold body up (+Z, superior) vertical while orbiting."
             title="Hold body up (+Z, superior) vertical while orbiting"
+            data-testid="horizon-lock"
           >
-            <input
-              type="checkbox"
-              className="box"
-              checked={horizonLock && echoMode}
-              onChange={(event) => setHorizonLock(event.target.checked)}
-              disabled={!echoMode || poseTransitioning}
-              data-testid="horizon-lock"
-            />
             Level
-          </label>
+          </button>
 
           {/*
             * BESIDE `Level`, because it is the same kind of statement: which way
@@ -3553,7 +3554,7 @@ export default function PackViewer({
               role="switch"
               aria-checked={preventAutoRotation}
               aria-label="Prevent auto-rotation"
-              className={preventAutoRotation ? 'chip chip--on' : 'chip'}
+              className={toggleClass(preventAutoRotation)}
               data-prevent-auto-rotation={preventAutoRotation ? 'true' : 'false'}
               // Never mid-transition: the clock that is running owns the camera,
               // and changing the policy under it lands somewhere neither setting
