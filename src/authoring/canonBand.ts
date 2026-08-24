@@ -11,8 +11,10 @@
  * of appending " — empty" to a string.
  *
  * Seven of the nineteen carry a MEASURED reason they cannot be built here, from
- * `viewCanon.ts`. They stay on the band, dashed and unclickable, with the
- * measurement on them.
+ * `viewCanon.ts`. They stay on the band, dashed, with the measurement on them —
+ * and enterable *(owner decision, 2026-08-23)*, on the same footing as the
+ * `reason` rule below: the document says what could not be built, and an author
+ * who places a pose anyway has said otherwise.
  *
  * This module is under `src/authoring/` because it imports the canon, and
  * `scripts/check-authoring-absent.ts` asserts that nothing under that directory

@@ -276,8 +276,16 @@ export interface AuthoringViewerApi {
   readAnchor: () => ViewAnchor | null;
   /** Make a stored pose the working pose, explaining the change with a camera move. */
   activatePose: (pose: ProbePose, identity: AuthoringViewIdentity) => void;
-  /** The neutral presentation: the model stays, every probe claim leaves. */
-  showFullHeart: () => void;
+  /**
+   * The neutral presentation: the model stays, every probe claim leaves.
+   *
+   * `moveCamera` is the difference between pressing `Full heart` — which is a
+   * request to go back to the resting screen, camera included — and entering an
+   * EMPTY slot, which is a request to start working on it. An author who opens
+   * an empty slot is about to `Place from camera`, so taking the camera away
+   * from them at that moment undoes the aim they just took.
+   */
+  showFullHeart: (moveCamera?: boolean) => void;
   /** Replace only the working pose. A camera-derived placement leaves the camera alone. */
   setWorkingPose: (pose: ProbePose) => void;
 }
@@ -3014,7 +3022,7 @@ export default function PackViewer({
   };
 
   /** Authoring `None`: the loaded model remains, while every probe claim leaves. */
-  const showFullHeart = () => {
+  const showFullHeart = (moveCamera = true) => {
     if (!AUTHORING_ENABLED) return;
     imagingActiveRef.current = false;
     onImagingActiveRef.current?.(false);
@@ -3026,7 +3034,7 @@ export default function PackViewer({
     if (adopted !== undefined) setCutOffset(adopted);
     apiRef.current?.setImagingActive(
       false,
-      !preventAuthoringAutoRotationRef.current,
+      moveCamera && !preventAuthoringAutoRotationRef.current,
     );
   };
 
@@ -3132,7 +3140,7 @@ export default function PackViewer({
     onAuthoringApiChange?.({
       readAnchor: () => apiRef.current?.viewAnchor() ?? null,
       activatePose: (pose, identity) => activateAuthoringPoseRef.current(pose, identity),
-      showFullHeart: () => showFullHeartRef.current(),
+      showFullHeart: (moveCamera) => showFullHeartRef.current(moveCamera),
       setWorkingPose: (pose) => setWorkingPoseRef.current(pose),
     });
     return () => onAuthoringApiChange?.(null);

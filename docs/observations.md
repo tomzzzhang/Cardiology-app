@@ -3054,3 +3054,62 @@ ellipsises, and the publication and licence chips are last because they are the 
 bar nobody can look up somewhere else at the moment it matters. Under about 1000 px the left zone
 clips rather than overlapping the tabs. The app's target is 1240 and up; this is what it does
 outside it, not a design for it.
+
+---
+
+## 78. A view chip with no coordinates was grey except for the part that was not
+
+**Where.** The view band, on any family holding an unplaced or blocked canon slot — `A`, `D`, `E`
+and `F` on `normal-rodero`, and every family on `anatomy-bodyparts3d-heart`, where all nineteen are
+empty.
+
+Reported from the app: grey out the views that have no coordinates. The chip's own colour dropped to
+`#5c6774` and its border went dashed — but the canon CODE inside it is `.vchip__code`, which is
+`--muted` at `#7c8ea1`. That is brighter than the dead label beside it and close enough to a live
+chip's `#c8d2dc` to read as live, so `A1` looked like it held something on a chip that holds
+nothing, and the two halves of one chip said different things. The local dot had the same problem in
+amber.
+
+Everything inside an empty chip takes the chip's own colour now — `inherit` rather than a second
+constant, so they cannot drift apart again. The rule sits AFTER the selected-chip rule on purpose: a
+chip can be both selected and empty, which is the state an author is in while placing a pose into
+it, and there the accent belongs to the BORDER that says which chip you are on and not to the code
+that would say the slot is filled.
+
+**EMPTY IS A COLOUR, NEVER A LOCK** *(owner decision, 2026-08-23)*. The first pass took the greying
+as licence to disable the chip as well. That is backwards: a slot with nothing in it is exactly the
+one an author opens in order to put something there, and a band that refuses the press is a list of
+finished work rather than a work list. Both empty states are enterable — the six merely unplaced and
+the seven with a measured reason they cannot be built here, the latter on the same footing
+`canonBand` already grants them, that a pose placed anyway outranks the document.
+
+**Entering an empty slot had to be made to mean something.** Clicking one used to be impossible, so
+nothing had ever defined it. Raising `imagingViewActive` with no pose would have left the previous
+view's probe and echo on screen under the new chip's name, so the probe claim leaves — and the
+CAMERA stays, because the next thing an author presses is `Place from camera` and taking the aim
+away at that moment undoes the work. `showFullHeart` grew a `moveCamera` argument for it: pressing
+`Full heart` still means "put the resting screen back", camera included, and this is not that. The
+band keeps the chip lit while the slot is open with nothing in it, which the old
+`if (!imagingViewActive) return null` in `selectedBandView` made impossible.
+
+**The one thing that really is disabled.** The band goes inert while a saved-view transition is on
+screen — a second selection mid-animation lands somewhere neither view asked for — and every chip
+went on looking exactly as pressable as it had a moment before. Those dim now, without the dashed
+border, because it is momentary and it is not a statement about any view.
+
+**What to look at.** Family `A` on the default pack: `A1 situs` and `A2 IVC/DAo` read as one flat
+grey, code included, against `A3`–`A6` at full strength. Press `A1`: the probe leaves, the camera
+does not move, the chip keeps a dashed accent outline, the authoring strip says "Editing A1 —
+Nothing placed yet", and `Place from camera` is live. Press it and the probe appears on the slot you
+chose.
+
+**Not done, and worth a decision.** The family TABS are unaffected: on `anatomy-bodyparts3d-heart`
+all six lead to nothing but empty chips and every tab looks the same as a full one. Dimming them is
+not obviously right — an author goes to an empty family precisely to place the first pose there — so
+it was left alone rather than guessed at.
+
+**What CI can and cannot see.** The browser suite runs the LEARNER build, whose band is `packBand` —
+the pack's own views, every one of which opens something — so it has no empty chip to measure. The
+markup and stylesheet halves are asserted over the source in `tests/unit/viewBand.test.ts`, which is
+the closest thing to a gate this state has; the rendering and the place-into-an-empty-slot path were
+checked by hand in the authoring build.

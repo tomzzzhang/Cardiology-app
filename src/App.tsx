@@ -736,13 +736,23 @@ export default function App() {
     [loadedPack, slots],
   );
 
+  /*
+   * Which chip is open — and a chip can be open with nothing on screen.
+   *
+   * The slot wins wherever there is one, INCLUDING when no imaging view is
+   * active *(2026-08-23)*. Entering an empty slot is a real state: the band has
+   * to keep it lit while the author aims the camera and places a pose into it,
+   * and the earlier `if (!imagingViewActive) return null` made the chip go dark
+   * the instant it was pressed.
+   */
   const selectedBandView = useMemo(() => {
-    if (!imagingViewActive) return null;
-    for (const family of bandFamilies) {
-      const bySlot = family.views.find((entry) => entry.slotId === activeSlotId
-        && activeSlotId !== '');
-      if (bySlot) return bySlot;
+    if (activeSlotId !== '') {
+      for (const family of bandFamilies) {
+        const bySlot = family.views.find((entry) => entry.slotId === activeSlotId);
+        if (bySlot) return bySlot;
+      }
     }
+    if (!imagingViewActive) return null;
     return bandViewAt(bandFamilies, viewIndex);
   }, [activeSlotId, bandFamilies, imagingViewActive, viewIndex]);
 
@@ -778,9 +788,31 @@ export default function App() {
   const chooseBandView = useCallback((chosen: BandView) => {
     if (loadedPack === null) return;
     setActiveSlotId(chosen.slotId ?? '');
-    setImagingViewActive(true);
     setOffsets(NO_OFFSETS);
     setWorkingAuthoringView(null);
+
+    /*
+     * AN EMPTY CHIP IS A PLACE TO WORK *(owner decision, 2026-08-23)*.
+     *
+     * It is greyed because nothing is stored in it, and it is pressable because
+     * an author opens it in order to put something there. What it must NOT do
+     * is claim a view: with no pose, raising `imagingViewActive` would leave the
+     * previous view's probe and echo on screen under the new chip's name, which
+     * is the app showing one thing and saying another.
+     *
+     * So the probe claim leaves and the CAMERA stays. The author has usually
+     * just aimed it, because `Place from camera` is the next thing they press;
+     * `Full heart` is the control that means "put the resting screen back",
+     * camera included, and this is not that.
+     */
+    if (chosen.empty) {
+      setImagingViewActive(false);
+      setFreePose(null);
+      authoringApi?.showFullHeart(false);
+      return;
+    }
+
+    setImagingViewActive(true);
 
     /*
      * A view the PACK authored is opened as pack content: the index moves, the

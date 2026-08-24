@@ -587,12 +587,32 @@ body {
   font-weight: 600;
 }
 
-/* Dashed, not absent. The chip carries the measurement in its own title. */
+/*
+ * Dashed, not absent — and still pressable.
+ *
+ * The chip carries its measurement in its own title, and the press is not
+ * withheld *(owner decision, 2026-08-23)*: an empty slot is the one an author
+ * opens in order to put a pose in it, so the styling says "nothing stored here"
+ * and nothing says "you cannot come in". `cursor` stays the pointer `.vchip`
+ * already sets.
+ */
 .vchip[data-empty='yes'] {
   border-style: dashed;
   color: #5c6774;
-  cursor: not-allowed;
   background: none;
+}
+
+/*
+ * The one thing that really is disabled: the band while a transition runs.
+ *
+ * A second selection mid-animation lands somewhere neither view asked for, so
+ * the band goes inert — and every chip went on looking exactly as pressable as
+ * it had a moment before. Dimmed rather than dashed, because it is momentary
+ * and it is not a statement about any view.
+ */
+.vchip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .vchip__code {
@@ -603,6 +623,29 @@ body {
 
 .vchip[data-on='yes'] .vchip__code {
   color: var(--on);
+}
+
+/*
+ * GREY ALL THE WAY THROUGH.
+ *
+ * The chip's own colour was dimmed and the parts inside it were not. The canon
+ * CODE is `--muted` (#7c8ea1) — brighter than an empty chip's label (#5c6774)
+ * and close enough to a live chip's (#c8d2dc) to read as live — so `A1` looked
+ * stored on a chip that has nothing in it, and half the chip argued with the
+ * other half. Reported from the app as views with no coordinates not being
+ * greyed out.
+ *
+ * AFTER the selected rule on purpose. A chip can be both selected and empty —
+ * that is the state an author is in while placing a pose into it — and there
+ * the accent belongs to the BORDER, which says which chip you are on, and not
+ * to the code, which would say the slot holds something.
+ *
+ * `inherit`, not another constant: whatever the empty chip's colour becomes,
+ * everything in it follows, and the two cannot drift apart again.
+ */
+.vchip[data-empty='yes'] .vchip__code,
+.vchip[data-empty='yes'] .vchip__local {
+  color: inherit;
 }
 
 /* A browser-local working definition sits over — or instead of — the pack's

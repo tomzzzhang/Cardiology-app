@@ -18,9 +18,16 @@
  *   author's.
  * * **empty and open** — nothing placed yet. A place to work.
  * * **empty and blocked** — measured as not buildable on this substrate, with
- *   the measurement on the chip. Dashed, unclickable, and still THERE: a view
- *   that cannot be built is still part of the canon, and hiding it would turn a
- *   fact about the geometry into a gap in the app.
+ *   the measurement on the chip. Dashed and still THERE: a view that cannot be
+ *   built is still part of the canon, and hiding it would turn a fact about the
+ *   geometry into a gap in the app.
+ *
+ * Empty is a COLOUR, never a lock *(owner decision, 2026-08-23)*. Both empty
+ * states are greyed and both are enterable, because the slot with nothing in it
+ * is the one an author opens in order to put something there. That holds for
+ * the blocked seven too, for the reason `canonBand` already gives: a pose
+ * placed into a blocked slot is a statement about the substrate that outranks
+ * the document's.
  *
  * ## Two builders, and the learner one cannot see the canon
  *

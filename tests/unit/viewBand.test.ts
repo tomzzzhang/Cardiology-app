@@ -185,3 +185,66 @@ describe('chip labels', () => {
       .toBe('Ingest reference pose — not a clinical view');
   });
 });
+
+/**
+ * A chip with no coordinates is greyed THROUGH, and it is still pressable.
+ *
+ * Two claims that pull in opposite directions and are both required. Greyed,
+ * because nothing is stored in it and the chip must not look like the ones that
+ * open something. Pressable, because an empty slot is exactly the one an author
+ * opens in order to place the first pose for it — withholding the press would
+ * make the band a list of finished work rather than a work list.
+ *
+ * The colour half is a property of the stylesheet, so it is asserted over the
+ * source the way the neutral presentation's single definition is: "everything
+ * inside an empty chip takes the chip's colour" is a claim about a rule
+ * existing, not about any call.
+ *
+ * The browser suite cannot reach this. It runs the LEARNER build, whose band is
+ * `packBand` — the pack's own views, every one of which opens something — so
+ * there is no empty chip on screen for it to measure. What follows is the
+ * closest thing to a gate this state has, and the rendering itself was checked
+ * by hand in the authoring build.
+ */
+describe('an empty chip is greyed through, and still a place to work', () => {
+  const styles = readFileSync(join(repoRoot, 'src', 'styles.css'), 'utf8');
+  const band = readFileSync(join(repoRoot, 'src', 'ui', 'ViewBand.tsx'), 'utf8');
+
+  it('is not disabled for being empty — only a running transition disables it', () => {
+    expect(band).toContain('disabled={disabled}');
+    expect(band).toContain('onClick={() => { if (!disabled) onChooseView(view); }}');
+    /*
+     * And emptiness reaches neither gate. The old form was
+     * `disabled={blocked || disabled}` over `const blocked = view.empty`, which
+     * withheld the press from every empty slot — including the six that are
+     * simply unplaced and are the ones an author is going there to fill.
+     */
+    expect(band).not.toMatch(/disabled=\{[^}]*empty/);
+    expect(band).not.toMatch(/disabled=\{[^}]*blocked/);
+    // `data-empty` still reads `view.empty` — that is the STYLING hook, and it
+    // is the whole point. What must not happen is emptiness reaching `disabled`
+    // or the click guard, which the two patterns above are what check.
+    expect(band).toContain("data-empty={view.empty ? 'yes' : 'no'}");
+  });
+
+  it('nothing inside it keeps a brighter colour of its own', () => {
+    /*
+     * The canon CODE was `--muted`, which is brighter than the empty chip's own
+     * colour and close to a live chip's — so `A1` read as live on a chip with
+     * nothing in it. `inherit` rather than a second constant, so the two cannot
+     * drift apart again.
+     */
+    const rule = /\.vchip\[data-empty='yes'\] \.vchip__code,\s*\.vchip\[data-empty='yes'\] \.vchip__local \{\s*color: inherit;/;
+    expect(styles).toMatch(rule);
+  });
+
+  it('says so with a colour AND a border, and claims nothing about pressing', () => {
+    // Colour alone is a brightness difference on a dark bar; the dashed border
+    // is what says "there is nothing here" rather than "this is quieter". And
+    // `not-allowed` would be a lie now, so it is gone from this rule.
+    const block = /\.vchip\[data-empty='yes'\] \{[^}]*\}/.exec(styles)?.[0] ?? '';
+    expect(block).toContain('border-style: dashed');
+    expect(block).toMatch(/color: #[0-9a-f]{6}/);
+    expect(block).not.toContain('cursor');
+  });
+});
