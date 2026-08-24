@@ -3113,3 +3113,66 @@ the pack's own views, every one of which opens something — so it has no empty 
 markup and stylesheet halves are asserted over the source in `tests/unit/viewBand.test.ts`, which is
 the closest thing to a gate this state has; the rendering and the place-into-an-empty-slot path were
 checked by hand in the authoring build.
+
+---
+
+## 79. The eased transition between views had been gone since the band shipped
+
+**Where.** Echo, authoring build. Press one populated view chip, then another.
+
+Reported from the app: the graceful transition between views is lost. It was, and it had been since
+`8025939` — the commit that built the approved design — so it is a regression the band introduced
+rather than anything from this round.
+
+`chooseBandView` read the pose to transition to as
+`slot?.saved?.pose ?? (chosen.viewIndex === null ? slot?.pose : null)`. That is a pose only for a
+local working definition, or for a slot the pack does not carry. An ordinary pack view therefore
+fell out of the function before `activatePose`, and what happened instead was the camera easing to
+the new plane on its own while the probe, the wedge, the beam dim and the echo image all snapped —
+the two clocks `contracts/viewer-core.md` says cannot exist, drawn side by side.
+
+The droplist the band replaced did not have it: it applied `restoredPose(slot)`, which is the saved
+pose or the pack's. The read is that order again.
+
+**And the fix uncovered the second clock.** Restoring the pose transition alone was not enough,
+because `chooseBandView` also moves `viewIndex`, whose effect calls the viewer's `setViewIndex` one
+commit later — and that ends in `glideTo`, which opens with `cancelGlide(true)`. So the pose landed
+instantly and the camera carried on easing: the same symptom, one frame later. `setViewIndex` no
+longer starts a camera glide while a pose glide is running; it is the same destination either way,
+since the pose glide is already aimed at this view's frame.
+
+**What to look at.** In Echo, walk B1 → B3 → B1. The transducer should travel around the heart while
+the camera turns with it, the echo caption should read "Transition — not a saved view" for the
+duration and land on the view's own name, and the echo image should cross-fade rather than cut.
+Measured on the way in: fourteen frames of `data-probe-transition` and fifteen distinct camera
+orientations across one 850 ms change.
+
+**Neither half is reachable by CI.** The transition is authoring-only and the browser suite runs the
+learner build, so both are pinned over the source in `tests/unit/authoringPoseTransition.test.ts`
+next to the arithmetic they hand work to.
+
+---
+
+## 80. The view band is refused in Explore
+
+**Where.** The band, in Explore.
+
+Explore is the heart on its own and has no probe, so there is no view for a chip to open. The band
+was live there anyway: pressing a chip raised the imaging presentation over a mode that draws no
+probe, so the selector said a view was open and nothing on screen was showing one. Reported after a
+few seconds of wondering why clicking a view did nothing.
+
+Refused rather than removed, and stated rather than merely inert. The band keeps its space and dims
+— chips, family tabs, `Full heart` and the row's own `VIEW` label — and every control carries the
+reason in its title and its hint. That is the shape `contracts/app-shell.md` rule 8 already gives
+Echo on an EXPLORE-ONLY pack, and the reason the Display row's Beam, Level and Match echo dim rather
+than leaving: a control that disappears is one you have to re-find.
+
+**A refusal is not a transition, and they are kept apart in the code.** The band was already
+disabled while a saved-view transition is on screen. That is transient and says nothing about the
+band; this is a standing fact about the mode. They share one `inert` flag and differ in what they
+say, which is why the reason travels as its own prop.
+
+**What to look at.** Switch to Explore: the whole band greys, the chip you were on stays legible but
+dim, and hovering any chip says why. Switch back to Echo and it is a selector again. The selected
+chip stays lit through the trip — it is what you will be looking at when you return.

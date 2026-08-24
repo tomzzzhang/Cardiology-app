@@ -1041,6 +1041,54 @@ test('Explore drops the probe entirely, and keeps the notice', async ({ page }) 
   expect(await waitForHandles(page)).toHaveLength(4);
 });
 
+/**
+ * The view band is REFUSED in Explore, and says why on every control.
+ *
+ * Explore is the heart on its own, with no probe, so there is no view for a
+ * chip to open. Pressing one used to raise the imaging presentation over a mode
+ * that draws no probe — a selector claiming a view that nothing on screen shows.
+ *
+ * Refused rather than removed, and stated rather than merely inert: the band
+ * keeps its space and dims, the same shape `contracts/app-shell.md` rule 8 gives
+ * Echo on an EXPLORE-ONLY pack and the same reason the Display row's Beam, Level
+ * and Match echo dim instead of leaving.
+ */
+test('the view band is refused in Explore, with the reason on it', async ({ page }) => {
+  const band = page.getByTestId('view-band');
+  const chip = page.locator('[data-testid^="view-chip-"]').first();
+  const familyTab = page.locator('[data-testid^="view-family-"]').first();
+
+  // In Echo it is a live selector.
+  await expect(band).toHaveAttribute('data-refused', 'no');
+  await expect(chip).toBeEnabled();
+
+  await enterExplore(page);
+
+  await expect(band).toBeVisible();
+  await expect(band).toHaveAttribute('data-refused', 'yes');
+  await expect(chip).toBeDisabled();
+  await expect(familyTab).toBeDisabled();
+  // The reason, on the control rather than left to be inferred from a row that
+  // has quietly stopped responding.
+  await expect(chip).toHaveAttribute('title', /Explore has no probe/);
+  // And the row's own label dims with it, the way the Body row's does.
+  await expect(band.locator('.viewband__gut')).toHaveClass(/gut--off/);
+
+  // Pressing one changes nothing at all.
+  const before = await page.getByTestId('anatomy-viewer').getAttribute('data-probe');
+  await chip.click({ force: true });
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-probe', before ?? '');
+  await expect(page.getByTestId('anatomy-viewer')).toHaveAttribute('data-viewer-mode', 'explore');
+
+  // Back in Echo it is a selector again.
+  await page.getByTestId('mode-echo').click();
+  await expect(page.getByTestId('anatomy-viewer'))
+    .toHaveAttribute('data-viewer-mode', 'echo', { timeout: 15_000 });
+  await expect(band).toHaveAttribute('data-refused', 'no');
+  await expect(chip).toBeEnabled();
+});
+
 test('Echo is the default on a cold link, and the mode round-trips through the URL', async ({ page }) => {
   /*
    * `contracts/app-shell.md`: a link encodes what is on screen. Explore is a

@@ -199,3 +199,45 @@ describe('authoring pose transition', () => {
     expect(JSON.stringify(target)).toBe(beforeTarget);
   });
 });
+
+/**
+ * ONE CLOCK, and the two places a second one crept in.
+ *
+ * `contracts/viewer-core.md`: camera orientation and the runtime pose share one
+ * elapsed-time clock and easing curve, so the wedge, beam dim, echo-synced
+ * cutter and echo image cannot drift from one another. The arithmetic above is
+ * the clock; what follows is whether the shell and the scene actually hand the
+ * work to it.
+ *
+ * Asserted over the SOURCE because both live in component code that the unit
+ * suite cannot render and the browser suite cannot reach — the transition is
+ * authoring-only, and the visual suite runs the learner build. It is the same
+ * footing `authoringGate.test.ts` puts "no module here imports a way to mutate
+ * a pack" on: a claim about the code rather than about a call.
+ */
+describe('choosing a view hands the move to one clock', () => {
+  const shell = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const viewer = readFileSync(new URL('../../src/viewer/PackViewer.tsx', import.meta.url), 'utf8');
+
+  it('the shell transitions to a PACK pose, not only to a local override', () => {
+    /*
+     * The regression: `slot?.saved?.pose ?? (chosen.viewIndex === null ? slot?.pose : null)`
+     * gave the transition a pose only for a local working definition or a slot
+     * the pack does not carry, so an ordinary pack view fell out of
+     * `chooseBandView` before `activatePose` and the probe snapped while the
+     * camera eased. The droplist this band replaced applied `restoredPose`,
+     * which is the saved pose or the pack's, and this is that order.
+     */
+    expect(shell).toContain('const pose = slot?.saved?.pose ?? slot?.pose ?? null;');
+  });
+
+  it('and the scene does not start a second glide over a running pose glide', () => {
+    /*
+     * `glideTo` opens with `cancelGlide(true)`, which lands the pose instantly
+     * and eases the camera alone. Arriving one commit after the pose glide
+     * started — which is exactly when the `viewIndex` effect fires — that tore
+     * the probe off the clock the camera was on.
+     */
+    expect(viewer).toContain('&& glide?.pose === undefined) {');
+  });
+});

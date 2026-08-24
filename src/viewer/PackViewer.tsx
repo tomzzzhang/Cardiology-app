@@ -2382,8 +2382,16 @@ export default function PackViewer({
          * Turning the model to face the new view's plane is the same
          * explanation an authoring transition gives, and opening a view without
          * one leaves the reader to work out what moved. Camera only.
+         *
+         * NOT WHEN A POSE TRANSITION IS ALREADY CARRYING IT *(2026-08-23)*.
+         * `glideTo` opens with `cancelGlide(true)`, which lands the pose
+         * instantly and then eases the camera alone — so this line, arriving one
+         * commit after `transitionAuthoringPose` started, was tearing the probe
+         * off the clock the camera was on. It is the same destination either
+         * way: the pose glide is already aimed at this view's frame.
          */
-        if (moveCamera && currentFrame && !preventAuthoringAutoRotationRef.current) {
+        if (moveCamera && currentFrame && !preventAuthoringAutoRotationRef.current
+          && glide?.pose === undefined) {
           glideTo(echoOrientation(currentFrame));
         }
         reconcileEchoCutFacingCamera();

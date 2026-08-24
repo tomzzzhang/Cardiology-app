@@ -152,6 +152,16 @@ function requestedMode(): ViewerMode {
   return requestedView() !== null ? 'echo' : DEFAULT_MODE;
 }
 
+/**
+ * Why the view band is refused in Explore.
+ *
+ * Explore is the heart on its own and has no probe, so there is nothing for a
+ * chip to open. Said on the controls rather than left to be inferred from a band
+ * that has quietly stopped responding.
+ */
+const EXPLORE_HAS_NO_VIEW =
+  'Explore has no probe, so there is no view to open. Switch to Echo to choose one.';
+
 /** Said on the disabled control and again in words beneath it. */
 const EXPLORE_ONLY_REFUSAL =
   'This pack is EXPLORE-ONLY: geometry with no labelled echo volume, so there is nothing '
@@ -832,7 +842,23 @@ export default function App() {
      */
     if (!AUTHORING_ENABLED || chosen.slotId === null) return;
     const slot = slots.find((entry) => entry.slotId === chosen.slotId);
-    const pose = slot?.saved?.pose ?? (chosen.viewIndex === null ? slot?.pose : null);
+    /*
+     * THE PACK'S OWN POSE COUNTS TOO *(fixed 2026-08-23)*.
+     *
+     * This read used to be
+     * `slot?.saved?.pose ?? (chosen.viewIndex === null ? slot?.pose : null)`,
+     * which handed the transition a pose only for a local working definition or
+     * a slot the pack does not carry. Choosing an ordinary pack view therefore
+     * fell out of this function before `activatePose`, and the probe, the wedge
+     * and the echo SNAPPED to the new view while the camera eased toward it on
+     * its own — the two clocks `contracts/viewer-core.md` says cannot exist.
+     *
+     * The droplist this band replaced did not have the bug: it applied
+     * `restoredPose(slot)`, which is the saved pose or the pack's. This restores
+     * that, and `restoredPose`'s own order — a local override outranks the pack
+     * pose for the same slot — is what the `??` chain says.
+     */
+    const pose = slot?.saved?.pose ?? slot?.pose ?? null;
     if (!slot || !pose || !authoringApi) return;
     authoringApi.activatePose(structuredClone(pose) as ProbePose, {
       label: slot.saved?.label ?? slot.label,
@@ -946,6 +972,7 @@ export default function App() {
                     onChooseView={chooseBandView}
                     onShowFullHeart={AUTHORING_ENABLED ? showFullHeart : undefined}
                     disabled={viewTransition.active}
+                    refusal={shownMode === 'explore' ? EXPLORE_HAS_NO_VIEW : null}
                   />
 
                   {exploreOnly && (

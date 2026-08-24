@@ -27,6 +27,16 @@
  * * **what is done is visible without opening anything.** A work list whose
  *   state is hidden behind a collapsed control is a work list you have to
  *   re-read every time.
+ *
+ * **In EXPLORE the whole band is refused** *(owner decision, 2026-08-23)*.
+ * Explore is the heart on its own, with no probe — so there is no view for a
+ * chip to open, and pressing one used to raise the imaging presentation over a
+ * mode that draws no probe, which is a selector claiming a view that nothing on
+ * screen shows. It keeps its space and dims, with the reason on every control
+ * rather than a row that has quietly stopped responding: same shape
+ * `contracts/app-shell.md` rule 8 gives Echo on an EXPLORE-ONLY pack, and the
+ * same reason the Display row's Beam, Level and Match echo dim rather than
+ * leaving.
  */
 import type { BandFamily, BandView } from './viewBand.ts';
 
@@ -40,17 +50,34 @@ export interface ViewBandProps {
   onChooseView: (view: BandView) => void;
   /** Authoring only: the neutral full-heart presentation is a real state. */
   onShowFullHeart?: () => void;
+  /** Transient: a saved-view transition is on screen and owns the clock. */
   disabled?: boolean;
+  /**
+   * Standing: this screen cannot show a view at all, and why.
+   *
+   * Different from `disabled` in kind, not only in duration. A transition ends
+   * on its own and says nothing about the band; a refusal is a fact about the
+   * mode, so it is stated on every control rather than left to be inferred from
+   * a row that has quietly stopped responding — the same shape
+   * `contracts/app-shell.md` rule 8 gives the mode tabs themselves.
+   */
+  refusal?: string | null;
 }
 
 export default function ViewBand({
   families, family, onChooseFamily, selected, onChooseView, onShowFullHeart, disabled = false,
+  refusal = null,
 }: ViewBandProps) {
   const open = families.find((entry) => entry.id === family) ?? families[0];
+  /*
+   * One word for both, because to a hand on the band they are the same thing.
+   * They differ in what they SAY, which is why the reason travels separately.
+   */
+  const inert = disabled || refusal !== null;
 
   return (
-    <div className="viewband" data-testid="view-band">
-      <span className="gut viewband__gut">View</span>
+    <div className="viewband" data-testid="view-band" data-refused={refusal !== null ? 'yes' : 'no'}>
+      <span className={inert ? 'gut viewband__gut gut--off' : 'gut viewband__gut'}>View</span>
 
       <div className="viewband__families" role="tablist" aria-label="View family">
         {families.map((entry) => (
@@ -59,9 +86,11 @@ export default function ViewBand({
             type="button"
             role="tab"
             aria-selected={entry.id === open?.id}
+            aria-disabled={inert}
+            disabled={inert}
             className={entry.id === open?.id ? 'tab tab--on' : 'tab'}
-            onClick={() => onChooseFamily(entry.id)}
-            title={entry.label}
+            onClick={() => { if (!inert) onChooseFamily(entry.id); }}
+            title={refusal ?? entry.label}
             data-testid={`view-family-${entry.id}`}
           >
             {entry.id}
@@ -81,15 +110,15 @@ export default function ViewBand({
              * empty chip is greyed, never disabled: a slot with nothing in it
              * is the one an author opens in order to put something there.
              */
-            aria-disabled={disabled}
-            disabled={disabled}
+            aria-disabled={inert}
+            disabled={inert}
             className="vchip"
             data-on={view.key === selected ? 'yes' : 'no'}
             data-empty={view.empty ? 'yes' : 'no'}
             data-local={view.local ? 'yes' : 'no'}
-            onClick={() => { if (!disabled) onChooseView(view); }}
-            data-hint={view.reason?.short ?? view.name}
-            title={view.reason?.full ?? view.name}
+            onClick={() => { if (!inert) onChooseView(view); }}
+            data-hint={refusal ?? view.reason?.short ?? view.name}
+            title={refusal ?? view.reason?.full ?? view.name}
             data-testid={`view-chip-${view.key}`}
           >
             {view.code !== '' && <span className="vchip__code">{view.code}</span>}
@@ -109,9 +138,12 @@ export default function ViewBand({
         <button
           type="button"
           className={selected === null ? 'chip chip--small chip--on' : 'chip chip--small'}
-          onClick={onShowFullHeart}
-          data-hint="No probe view. The model at rest."
-          title="Show the full heart with no probe, no beam, no echo-synchronised cut and no echo panel."
+          aria-disabled={inert}
+          disabled={inert}
+          onClick={() => { if (!inert) onShowFullHeart(); }}
+          data-hint={refusal ?? 'No probe view. The model at rest.'}
+          title={refusal
+            ?? 'Show the full heart with no probe, no beam, no echo-synchronised cut and no echo panel.'}
           data-testid="view-full-heart"
         >
           Full heart

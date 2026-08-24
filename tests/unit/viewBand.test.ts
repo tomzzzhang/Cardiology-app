@@ -211,8 +211,14 @@ describe('an empty chip is greyed through, and still a place to work', () => {
   const band = readFileSync(join(repoRoot, 'src', 'ui', 'ViewBand.tsx'), 'utf8');
 
   it('is not disabled for being empty — only a running transition disables it', () => {
-    expect(band).toContain('disabled={disabled}');
-    expect(band).toContain('onClick={() => { if (!disabled) onChooseView(view); }}');
+    /*
+     * `inert` is the only thing that reaches either gate, and its definition
+     * mentions the transition and the mode refusal and nothing else — so
+     * emptiness provably cannot get in through it.
+     */
+    expect(band).toContain('const inert = disabled || refusal !== null;');
+    expect(band).toContain('disabled={inert}');
+    expect(band).toContain('onClick={() => { if (!inert) onChooseView(view); }}');
     /*
      * And emptiness reaches neither gate. The old form was
      * `disabled={blocked || disabled}` over `const blocked = view.empty`, which
@@ -221,6 +227,7 @@ describe('an empty chip is greyed through, and still a place to work', () => {
      */
     expect(band).not.toMatch(/disabled=\{[^}]*empty/);
     expect(band).not.toMatch(/disabled=\{[^}]*blocked/);
+    expect(band).not.toMatch(/if \(![a-zA-Z]*(empty|blocked)/);
     // `data-empty` still reads `view.empty` — that is the STYLING hook, and it
     // is the whole point. What must not happen is emptiness reaching `disabled`
     // or the click guard, which the two patterns above are what check.

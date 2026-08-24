@@ -326,8 +326,13 @@ The unlock is paid for by labelling rather than by hiding: see `contracts/README
 withdrawn and what is restored. Nothing about it can write to `views[]`, and locking again returns
 the probe to `frameAt(probe, sweep, t)` exactly.
 
-**Authoring selection has one explanatory transition, not two clocks.** Choosing a populated local
-slot immediately applies that view. Camera orientation and the runtime pose share one elapsed-time
+**Authoring selection has one explanatory transition, not two clocks.** Choosing any populated slot
+immediately applies that view — the pack's own pose as well as a local working definition over it
+*(corrected 2026-08-23; the band that replaced the droplist narrowed this to local slots only, so an
+ordinary pack view snapped its probe, wedge and echo while the camera eased toward it, which is
+precisely the two clocks this clause forbids)*. A second camera glide is never started over a
+running pose glide: `glideTo` cancels what is in flight, and arriving one commit later it tore the
+probe off the clock the camera was on. Camera orientation and the runtime pose share one elapsed-time
 clock and easing curve, so the wedge, beam dim, echo-synced cutter, and echo image cannot drift from
 one another. The aperture travels around the interaction centre rather than linearly through the
 heart, and the beam follows interpolated endpoint aim points so it continues to face the anatomy.

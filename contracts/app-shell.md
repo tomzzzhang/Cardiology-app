@@ -159,6 +159,12 @@ pack cannot produce.
 8. **A mode the pack cannot support is refused, visibly, with the reason.** An EXPLORE-ONLY pack
    disables Echo and states why beside the control, and `?mode=echo` on such a pack lands in
    Explore. A pressable, inert control is worse than one that is visibly unavailable.
+   **And so is a selector the MODE cannot support** *(owner decision, 2026-08-23)*. Explore is the
+   heart on its own, with no probe, so there is no view for a band chip to open — pressing one
+   raised the imaging presentation over a mode that draws no probe, which is a selector claiming a
+   view that nothing on screen shows. The whole band is refused there: it keeps its space, dims, and
+   carries the reason on every control, the same way the Display row's Beam, Level and Match echo
+   dim rather than leaving.
 
 ## What is actually in the repo now
 
