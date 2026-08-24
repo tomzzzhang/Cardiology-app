@@ -1,6 +1,6 @@
 # Contract: app shell
 
-**Last Updated:** 2026-08-23 09:05 EDT
+**Last Updated:** 2026-08-23 20:57 EDT
 
 **Owns:** `src/App.tsx`, `src/ui/**`, `src/main.tsx`, `src/styles.css`, `index.html`,
 `vite.config.ts`

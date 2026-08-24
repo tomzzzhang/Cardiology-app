@@ -1,6 +1,6 @@
 # Cardiology app
 
-**Last Updated:** 2026-08-22 19:15 EDT
+**Last Updated:** 2026-08-23 20:57 EDT
 
 A free, browser-based teaching tool where a pediatric cardiology trainee picks a heart, rotates
 and cuts a labelled 3D model, and for any standard echo view sees exactly where that cut plane
@@ -76,8 +76,12 @@ The flag-gated authoring build can place and save probe poses, export/import loc
 reach Echo on a volume-less pack. Choosing a populated slot applies it immediately; camera, wedge,
 cut plane and simulated echo move on one gently eased clock, and unauthored intermediate frames
 cannot be saved. An authoring-only **Prevent auto-rotation** toggle suppresses the automatic camera
-turn while probe, cut plane and live echo still move. A depth rocker grows or shortens the current
-local fan in 0.5 cm steps. The surface opens at **None — full heart**. On a saved-view landing an
+turn while probe, cut plane and live echo still move; since 2026-08-23 it sits on the anatomy
+panel's Display row beside `Level`, labelled `Hold`, because it says which way the anatomy faces
+rather than doing anything to a view. A depth rocker grows or shortens the current
+local fan in 0.5 cm steps. The surface opens in **Explore**, on **None — full heart**, on the
+neutral presentation *(owner decision, 2026-08-23)* — no view, no probe, and nothing for an echo
+panel to image, so the mode that describes that screen is named rather than left to drift. On a saved-view landing an
 enabled Echo-plane cut opens toward the camera; manual Reverse stays sticky until the next
 app-driven change. The echo panel carries a calibrated one-centimetre dot scale driven by the same
 live depth.
@@ -206,8 +210,8 @@ scheme (`?a=`/`?v=`/`?s=`) is wave 2. What is wired today:
 
 | Param | What it does |
 | --- | --- |
-| `?mode=explore` | Open in Explore — the heart model alone, no probe and no echo panel. Echo is the default. |
-| `?view=<view_id>` | Select a view by id or index, until the view rail exists. |
+| `?mode=echo\|explore` | Which screen to open. The default with no param is the BUILD's: Echo for the learner bundle, Explore for the authoring build, which opens on no view. |
+| `?view=<view_id>` | Select a view by id or index. Written back as the view band moves, and removed while no view is on screen. |
 | `?pack=<pack_id>` | Select a pack. Written back as the model picker is used. |
 | `?freeze=1` | Stop animation, for reproducible frames. |
 | `?polar=<scale>` | Scale the echo renderer's internal polar working resolution. A measurement control. |

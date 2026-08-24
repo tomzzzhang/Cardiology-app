@@ -1,6 +1,6 @@
 # Build plan — Cardiology app
 
-**Last Updated:** 2026-08-23 10:40 EDT
+**Last Updated:** 2026-08-23 20:57 EDT
 
 > **Build specification.** Clinical collaborators are referred to by role, not name. Referenced `research/DR*.md` reports live in the owner's planning folder.
 
@@ -100,6 +100,7 @@ requires a better boundary. Each current module has a one-page contract under `c
 
 - Learner mode can freely move the anatomical cutter. The wedge is driven by named views and sweeps, through the echo panel's **fan edge slider**, which inside the sweep's authored band writes the same `t` the sweep slider used to. *(2026-08-23: the sweep slider and the probe control pad are both replaced by that one control, and the `Free probe` toggle is deleted.)* **One explicit exception** (2026-08-19, amended 2026-08-23): the probe may be moved off the saved track — past the band, or on any of the other axes — paid for by the echo panel withdrawing the view's name and its claim the moment it has actually moved. Movement withdraws the claim; a toggle no longer does. Arbitrary probe-pose AUTHORING remains in authoring mode, and nothing a learner can do writes to `views[]`.
 - **The cutter has two named modes** (2026-08-19, superseding the one-shot **Align free cut to echo view** bridge): **Echo plane**, in which it continuously follows the selected view's imaging plane as the sweep scrubs, and **Free**, in which it claims no relationship to the view. The name is on screen at all times. Data flows probe → cutter and never the reverse, and neither mode modifies the saved view.
+- **Which mode is not a choice** (owner decision, 2026-08-23): the free plane is EXPLORE's, and in Echo the cut is always the imaging plane, so the mode is derived from the top-level mode and the `cutter-mode` chip does not appear in Echo at all. In Echo the NAME is the `echo plane` readout where a depth would be. Echo with no view selected is not a third mode — it is the absence of the thing Echo's cut follows, and the cutter is free there.
 - Moving the free cutter alone does not synthesize or relabel an echo image. The echo panel continues to display only the selected saved view/sweep output.
 
 ### Scene lighting — all-directional now, a panel later (owner request, 2026-08-22)
