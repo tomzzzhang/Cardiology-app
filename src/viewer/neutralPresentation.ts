@@ -44,9 +44,9 @@ export const NEUTRAL_FORWARD: readonly [number, number, number] = [-0.36, 1, -0.
  */
 const FRAME_MARGIN = 0.85;
 
-/** The orientation the neutral presentation rests at, levelled on `levelAxis`. */
-export function neutralOrientation(levelAxis: THREE.Vector3): THREE.Quaternion {
-  return orientationLooking(new THREE.Vector3(...NEUTRAL_FORWARD).normalize(), levelAxis);
+/** The orientation the neutral presentation rests at, levelled on the lock axis. */
+export function neutralOrientation(lockAxis: THREE.Vector3): THREE.Quaternion {
+  return orientationLooking(new THREE.Vector3(...NEUTRAL_FORWARD).normalize(), lockAxis);
 }
 
 /**
