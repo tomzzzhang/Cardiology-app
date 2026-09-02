@@ -37,8 +37,9 @@ from ingest import raw_volume_bytes
 from meshlib import Surface, _vertex_normals
 from sources import PUBLIC_GIT_LICENSE_STATES, VHL
 from vhl_seed_partition import derive_frame, load_seeds
-from vhl_surface_nets import extract
+from vhl_surface_nets import extract_quads
 from view_candidates import pose_math_check
+import vhl_refine
 import vhl_relabel
 from vhl_relabel import (
     AORTIC_VALVE, CHAMBER_TAGS, INTERATRIAL_SEPTUM, INTERVENTRICULAR_SEPTUM, MITRAL_ANNULUS,
@@ -243,6 +244,12 @@ def dominant_nonzero_downsample(labels: np.ndarray) -> np.ndarray:
 
 def cropped_binary(mask: np.ndarray, grid_origin: np.ndarray, pitch: float) -> tuple[np.ndarray, np.ndarray]:
     """Crop an active mask with one existing zero layer and preserve coordinates."""
+    cropped, start = crop_label(mask)
+    return cropped, grid_origin + start * pitch
+
+
+def crop_label(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Crop an active mask with one existing zero layer; return it and its start index."""
     active = np.nonzero(mask)
     require(bool(active[0].size), "cannot extract an empty label")
     low = np.array([int(axis.min()) for axis in active], dtype=np.int64)
@@ -257,35 +264,33 @@ def cropped_binary(mask: np.ndarray, grid_origin: np.ndarray, pitch: float) -> t
         start[2]:stop[2],
     ]
     require(boundary_nonzero(cropped) == 0, "cropped label has no zero border")
-    return cropped, grid_origin + start * pitch
+    return cropped, start
 
 
-def extract_surface(
+def extract_label_quads(
     labels: np.ndarray,
     tag: int,
     name: str,
     grid_origin: np.ndarray,
     pitch: float,
     rotation: np.ndarray,
-) -> Surface:
-    """Extract one exact authored label, with no cross-label geometry changes."""
-    cropped, crop_origin = cropped_binary(labels == tag, grid_origin, pitch)
-    vertices, faces = extract(
-        cropped,
-        crop_origin,
-        pitch,
-        blur_voxels=0.0,
-        smooth_iterations=0,
-    )
-    require(bool(len(vertices) and len(faces)), f"tag {tag} ({name}) produced no surface")
+) -> tuple[np.ndarray, np.ndarray]:
+    """One exact label's raw surface-nets quads, in pack coordinates.
+
+    Every label is extracted with the grid's own origin and its crop's start
+    index, so the vertex two labels share in one cell is the same float32 on
+    both sides and :mod:`vhl_refine` can weld the partition by equality.
+    """
+    cropped, start = crop_label(labels == tag)
+    vertices, quads = extract_quads(cropped, grid_origin, pitch, blur_voxels=0.0, cell_offset=start)
+    require(bool(len(vertices) and len(quads)), f"tag {tag} ({name}) produced no surface")
     vertices = np.ascontiguousarray(vertices @ rotation.T, dtype=np.float32)
-    faces = np.ascontiguousarray(faces, dtype=np.int32)
-    return Surface(name=name, vertices=vertices, faces=faces)
+    return vertices, np.ascontiguousarray(quads, dtype=np.int64)
 
 
-def topology_record(surface: Surface, label_kind: str) -> dict[str, Any]:
-    """Measure the exact surface being shipped and declare every limitation."""
-    measured = measure(surface)
+def topology_record(measured: dict[str, Any], structure: dict[str, Any],
+                    refinement: dict[str, Any]) -> dict[str, Any]:
+    """Declare every limitation of the refined surface actually shipped."""
     record: dict[str, Any] = {
         "watertight": bool(measured["watertight"]),
         "components": int(measured["components"]),
@@ -299,11 +304,46 @@ def topology_record(surface: Surface, label_kind: str) -> dict[str, Any]:
         and record["nonmanifold_edges"] == 0
     )
     if not clean:
+        smoothing = refinement["smoothing"]
+        kept = structure["kept_minor_components"]
+        pieces = [k for k in kept if k["kind"] == "piece"]
+        voids = [k for k in kept if k["kind"] == "void"]
+        shells = [k for k in kept if k["kind"] == "shell"]
+        separated = structure["separated_by_decimation_mm3"]
+        slivers = structure["slivers_dropped_after_decimation"]
+
+        def as_list(components: list[dict[str, Any]]) -> str:
+            return ", ".join(
+                f"{k['raw_mm3']:g} ({abs(k['shipped_mm3']):g} as shipped)" if k["shipped_mm3"] is not None
+                else f"{k['raw_mm3']:g} (gone by decimation)"
+                for k in components
+            )
         record["declared_reason"] = (
-            f"Measured as shipped from the observer-authored 384^3 {label_kind} partition: "
-            f"{record['components']} surface component(s), {record['boundary_edges']} boundary "
-            f"edge(s), and {record['nonmanifold_edges']} non-manifold edge(s). No component was "
-            "merged, no opening was filled, and no geometry was invented to make this clean."
+            "Refined display surface of the observer-authored 384^3 partition: closed pieces "
+            f"under {refinement['debris_mm3']:g} mm3 removed ({structure['debris_dropped']} here, "
+            f"{structure['debris_mm3']:g} mm3), partition-wide Taubin smoothing "
+            f"({smoothing['isotropic_iterations']} isotropic + {smoothing['slice_axis_iterations']} "
+            "slice-axis iterations), global quadric decimation to "
+            f"{refinement['decimation']['target_faces']:,} faces with the structure labels carried "
+            "through every collapse, so a face two structures share stays shared, vertex for "
+            "vertex, on both of them"
+            + (f"; {slivers} closed sliver(s) under {refinement['debris_mm3']:g} mm3 that the "
+               "decimation left were removed by the same rule" if slivers else "")
+            + f". Measured as written: {record['components']} surface component(s), "
+            f"{record['boundary_edges']} boundary edge(s), and {record['nonmanifold_edges']} "
+            "non-manifold edge(s)."
+            + ((" Kept rather than judged, raw mm3 first: " if pieces or voids else "")
+               + (f"separate piece(s) of the label of {as_list(pieces)}" if pieces else "")
+               + ("; " if pieces and voids else "")
+               + (f"enclosed void(s) of unlabelled space of {as_list(voids)}" if voids else "")
+               + (". Smoothing moves a small isolated piece by far more than it moves a wall."
+                  if pieces or voids else "")
+               + (f" {len(shells)} inner shell(s) are the faces this structure shares with a separate "
+                  f"piece of {', '.join(sorted(set(k['around'] for k in shells)))}." if shells else ""))
+            + (f" Decimation separated {len(separated)} piece(s) of "
+               f"{', '.join(f'{abs(v):g}' for v in separated)} mm3 at a pinch; they are the same "
+               "tissue and were kept." if separated else "")
+            + " Nothing was invented to make this clean."
         )
     return record
 
@@ -728,8 +768,10 @@ def build_pack(
         f"{LABEL_DIR / 'round6-labels.npz'} (sha256 {INPUT_SHA256[LABEL_DIR / 'round6-labels.npz']})",
         f"{LABEL_DIR / 'wall-labels-current.npz'} (sha256 {INPUT_SHA256[LABEL_DIR / 'wall-labels-current.npz']})",
         (
-            "pipeline/vhl_pack.py (exact label surfaces, measured cardiac rotation, "
-            "dominant-nonzero 192^3 wall volume, glTF/raw-u8 export)"
+            "pipeline/vhl_pack.py and pipeline/vhl_refine.py (exact label surfaces, measured "
+            "cardiac rotation, one welded partition cleaned of sub-1 mm3 debris, Taubin-smoothed "
+            "and quadric-decimated with labels carried, dominant-nonzero 192^3 wall volume, "
+            "glTF/raw-u8 export)"
         ),
     ]
 
@@ -877,21 +919,17 @@ def build(repo: Path, output: Path) -> None:
     rotation, frame = seed_frame(repo)
     print("re-derived observer-seeded cardiac frame; 2/3 recorded checks pass", flush=True)
 
-    surfaces: list[Surface] = []
-    topologies: dict[str, dict[str, Any]] = {}
-    for kind, labels, vocabulary in (("lumen", lumen, LUMENS), ("wall", wall, WALLS)):
+    names: list[str] = []
+    vertex_sets: list[np.ndarray] = []
+    quad_sets: list[np.ndarray] = []
+    for labels, vocabulary in ((lumen, LUMENS), (wall, WALLS)):
         for tag, details in vocabulary.items():
             slug = details["slug"]
-            surface = extract_surface(labels, tag, slug, origin, pitch, rotation)
-            topology = topology_record(surface, f"{kind} tag {tag}")
-            surfaces.append(surface)
-            topologies[slug] = topology
-            print(
-                f"{slug}: {surface.vertex_count:,} vertices, {surface.triangle_count:,} triangles; "
-                f"topology {topology['components']} component(s), "
-                f"{topology['boundary_edges']} boundary, {topology['nonmanifold_edges']} non-manifold",
-                flush=True,
-            )
+            vertices, quads = extract_label_quads(labels, tag, slug, origin, pitch, rotation)
+            names.append(slug)
+            vertex_sets.append(vertices)
+            quad_sets.append(quads)
+            print(f"{slug}: {len(vertices):,} raw vertices, {len(quads):,} raw quads", flush=True)
             gc.collect()
 
     reduced = dominant_nonzero_downsample(wall)
@@ -902,6 +940,18 @@ def build(repo: Path, output: Path) -> None:
         f"{tag}={int(np.count_nonzero(reduced == tag)):,}" for tag in WALLS), flush=True)
     del tissue, lumen, wall
     gc.collect()
+
+    refined = vhl_refine.refine(names, vertex_sets, quad_sets, rotation, log=print)
+    del vertex_sets, quad_sets
+    gc.collect()
+    surfaces = refined.surfaces
+    topologies = {
+        name: topology_record(refined.topology[name], refined.report["structures"][name], refined.report)
+        for name in names
+    }
+    refinement = refined.report
+    del refined
+    print(f"refined partition: {refinement['triangles']:,} triangles across {len(names)} structures", flush=True)
 
     stage_parent = repo / "build" / "packs"
     stage_parent.mkdir(parents=True, exist_ok=True)
@@ -919,6 +969,10 @@ def build(repo: Path, output: Path) -> None:
         pack_text = json.dumps(pack, indent=2) + "\n"
         (stage / "pack.json").write_text(pack_text)
         sizes["pack.json"] = len(pack_text.encode())
+        # The measured record of this build, beside the gitignored staging area
+        # rather than inside the pack: it is a report, not an asset.
+        report = {"relabel": relabel_report, "refinement": refinement, "asset_bytes": sizes}
+        (stage_parent / f"{PACK_ID}.build-report.json").write_text(json.dumps(report, indent=1) + "\n")
 
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(stage, output)

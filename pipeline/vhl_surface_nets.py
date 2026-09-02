@@ -34,13 +34,42 @@ def extract(mask: np.ndarray, origin: np.ndarray, pitch: float,
             blur_voxels: float = 0.6, smooth_iterations: int = 8,
             smooth_strength: float = 0.5) -> tuple[np.ndarray, np.ndarray]:
     """Return `(vertices_mm, triangles)` for the boundary of `mask`."""
+    vertices, quad = extract_quads(mask, origin, pitch, blur_voxels=blur_voxels)
+    if not len(quad):
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+    triangles = np.concatenate([quad[:, (0, 2, 1)], quad[:, (0, 3, 2)]], axis=0)
+    # Wound so the signed volume of a closed surface comes out POSITIVE, i.e.
+    # face normals point out of the solid. Checked on axis-aligned slabs, one per
+    # axis, because a cube alone cannot catch a single axis being inverted.
+
+    if smooth_iterations:
+        vertices = _laplacian(vertices, triangles, smooth_iterations, smooth_strength)
+    return vertices, triangles
+
+
+def extract_quads(mask: np.ndarray, origin: np.ndarray, pitch: float,
+                  blur_voxels: float = 0.6,
+                  cell_offset: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Return `(vertices_mm, quads)` for the boundary of `mask`, quads unsplit.
+
+    Each quad `(q0, q1, q2, q3)` is wound so that `(q0, q2, q1), (q0, q3, q2)`
+    point out of the solid, which is how `extract` splits it.
+
+    `cell_offset` is the index of `mask[0, 0, 0]` in a larger grid whose origin
+    is `origin`. It exists so that two labels of one partition, each extracted
+    from its own crop, place the vertex of a shared cell at the SAME float:
+    the offset is added to the integer cell index before any arithmetic, so the
+    computation is identical for both and so are its rounding errors. Adding
+    the offset to the origin instead is the same point on paper and not the
+    same float32 in practice.
+    """
     # sigma 0.6 keeps a ONE-VOXEL wall alive: it blurs to 0.66, over the 0.5
     # threshold. At sigma 1.0 the same wall falls to 0.40 and is erased, which
     # punches rectangular holes through every thin trabecular sheet.
     field = ndimage.gaussian_filter(mask.astype(np.float32), blur_voxels) if blur_voxels else mask
     solid = field > 0.5
     if not solid.any():
-        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return np.zeros((0, 3)), np.zeros((0, 4), dtype=np.int64)
 
     # Corner samples of every cell, shape (8, I, J, K).
     corners = np.stack([solid[a:a + solid.shape[0] - 1,
@@ -55,6 +84,8 @@ def extract(mask: np.ndarray, origin: np.ndarray, pitch: float,
     local = local[:, active] / count[active]
 
     cell = np.argwhere(active)
+    if cell_offset is not None:
+        cell = cell + np.asarray(cell_offset, dtype=np.int64)
     vertices = (cell + local.T + 0.5) * pitch + origin
 
     index = np.full(active.shape, -1, dtype=np.int64)
@@ -101,16 +132,8 @@ def extract(mask: np.ndarray, origin: np.ndarray, pitch: float,
         quads.append(quad)
 
     if not quads:
-        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
-    quad = np.concatenate(quads, axis=0)
-    triangles = np.concatenate([quad[:, (0, 2, 1)], quad[:, (0, 3, 2)]], axis=0)
-    # Wound so the signed volume of a closed surface comes out POSITIVE, i.e.
-    # face normals point out of the solid. Checked on axis-aligned slabs, one per
-    # axis, because a cube alone cannot catch a single axis being inverted.
-
-    if smooth_iterations:
-        vertices = _laplacian(vertices, triangles, smooth_iterations, smooth_strength)
-    return vertices, triangles
+        return np.zeros((0, 3)), np.zeros((0, 4), dtype=np.int64)
+    return vertices, np.concatenate(quads, axis=0)
 
 
 def _laplacian(vertices: np.ndarray, triangles: np.ndarray,
