@@ -88,6 +88,7 @@ import argparse
 import collections
 import hashlib
 import json
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1042,6 +1043,36 @@ def chest_clearances(surfaces: list[Surface], heart_body: np.ndarray) -> dict:
 # --------------------------------------------------------------------------- #
 
 
+def _write_chest_assets(assets_dir: Path, chest_surfaces, chest_report: dict, write_assets: bool) -> None:
+    """Write chest.gltf and chest.bin, and record their sizes in the report.
+
+    A check derives everything but must leave the checkout alone, so it writes
+    the same bytes to a temporary directory instead: the report then carries the
+    same totals in both modes and a check compares like with like.
+    """
+    if write_assets:
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        target = assets_dir
+        scratch = None
+    else:
+        scratch = tempfile.TemporaryDirectory(prefix="body-context-check-")
+        target = Path(scratch.name)
+    try:
+        gltf_bytes, bin_bytes = write_gltf(target / "chest.gltf", chest_surfaces, bin_name="chest.bin")
+    finally:
+        if scratch is not None:
+            scratch.cleanup()
+    total_bytes = gltf_bytes + bin_bytes
+    if total_bytes > CHEST_BUDGET_BYTES:
+        raise SystemExit(
+            f"chest assets are {total_bytes:,} bytes, over the "
+            f"{CHEST_BUDGET_BYTES:,} budget. Context must not cost what a pack costs."
+        )
+    chest_report["totals"]["gltf_bytes"] = gltf_bytes
+    chest_report["totals"]["bin_bytes"] = bin_bytes
+    chest_report["totals"]["total_bytes"] = total_bytes
+
+
 def build(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dict, dict]:
     """Derive everything, returning `(descriptor, evidence)`."""
     pack_dir = REPO / "public" / "packs" / BOUND_PACK_ID
@@ -1076,18 +1107,7 @@ def build(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dict, dict
     # The chest assets, and the measurements that justify them.
     assets_dir = CONTEXT_DIR / "assets"
     gltf_path = assets_dir / "chest.gltf"
-    if write_assets:
-        assets_dir.mkdir(parents=True, exist_ok=True)
-        gltf_bytes, bin_bytes = write_gltf(gltf_path, chest_surfaces, bin_name="chest.bin")
-        total_bytes = gltf_bytes + bin_bytes
-        if total_bytes > CHEST_BUDGET_BYTES:
-            raise SystemExit(
-                f"chest assets are {total_bytes:,} bytes, over the "
-                f"{CHEST_BUDGET_BYTES:,} budget. Context must not cost what a pack costs."
-            )
-        chest_report["totals"]["gltf_bytes"] = gltf_bytes
-        chest_report["totals"]["bin_bytes"] = bin_bytes
-        chest_report["totals"]["total_bytes"] = total_bytes
+    _write_chest_assets(assets_dir, chest_surfaces, chest_report, write_assets)
 
     # Clearances, measured against the heart as it actually lands in the body.
     heart_nodes = pack_node_vertices(pack_dir / "assets" / "model.gltf")
@@ -1905,18 +1925,7 @@ def build_fitted(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dic
     assets_dir = FITTED_CONTEXT_DIR / "assets"
     gltf_path = assets_dir / "chest.gltf"
     bin_path = assets_dir / "chest.bin"
-    if write_assets:
-        assets_dir.mkdir(parents=True, exist_ok=True)
-        gltf_bytes, bin_bytes = write_gltf(gltf_path, chest_surfaces, bin_name="chest.bin")
-        total_bytes = gltf_bytes + bin_bytes
-        if total_bytes > CHEST_BUDGET_BYTES:
-            raise SystemExit(
-                f"chest assets are {total_bytes:,} bytes, over the "
-                f"{CHEST_BUDGET_BYTES:,} budget. Context must not cost what a pack costs."
-            )
-        chest_report["totals"]["gltf_bytes"] = gltf_bytes
-        chest_report["totals"]["bin_bytes"] = bin_bytes
-        chest_report["totals"]["total_bytes"] = total_bytes
+    _write_chest_assets(assets_dir, chest_surfaces, chest_report, write_assets)
 
     heart_body = heart_model @ rotation.T + translation
     chest_report["clearance_to_registered_heart"] = chest_clearances(chest_surfaces, heart_body)
@@ -2036,9 +2045,10 @@ def build_fitted(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dic
                     "chamber-cavity concept (FMA9466/9291/9465/11359), in the uniformly scaled "
                     "body. source: vertex centroid of the pack's own lumen node "
                     "(lv-lumen/rv-lumen/la-lumen/ra-lumen) in the shipped glTF. Chamber "
-                    "cavities rather than valve rings because this pack HAS no valve-ring "
-                    "geometry: its source carries none and its provenance records that none "
-                    "was invented."
+                    "cavities rather than valve rings because this pack carries no valve-ring "
+                    "landmarks: its source has no valve-ring geometry, the annuli and valve "
+                    "tissue it names since v0.2.0 are tissue selected by rule rather than the "
+                    "fibrous-skeleton ring centres normal-rodero publishes, and none was invented."
                 ),
                 "apex_direction": (
                     "each heart's own base-to-apex unit vector taken out to a shared "
@@ -2064,9 +2074,9 @@ def build_fitted(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dic
                 "Chamber-cavity centroids are a CRUDER correspondence than the valve centres "
                 "adult-reference-chest-bp3d fits on, and the residuals are correspondingly "
                 "larger. A cavity centroid moves with how full the cavity is, and this pack's "
-                "right ventricular lumen is 148.3 mL against an expected 60-100 mL and remains "
-                "unresolved, so part of the residual is a labelling question rather than a "
-                "registration one."
+                "right ventricular lumen is 158.0 mL against an expected 60-100 mL, which the "
+                "pack attributes to perfusion fixation distending the compliant right heart, so "
+                "part of the residual is a specimen question rather than a registration one."
             ),
             "chest_scaling": {
                 "what_was_scaled": (
@@ -2243,19 +2253,21 @@ def build_fitted(cache: Path = CACHE, *, write_assets: bool = True) -> tuple[dic
                 "ratio; that is the whole of the factor."
             ),
             "the_right_ventricular_lumen_figure_is_probably_not_the_defect": (
-                "Recorded here because this context had to measure it and the reading changed. "
-                "Against paediatric CMR reference equations for the END-DIASTOLIC volumes this "
-                "specimen was fixed at — RVEDV = 83.8 * BSA^1.469 and LVEDV = 77.5 * BSA^1.380 "
-                "for males — the pack's 148.3 mL right ventricular lumen corresponds to a body "
-                "surface area of about 1.48 m2, which is ordinary for a fourteen-year-old boy. "
-                "The 82.1 mL LEFT ventricular lumen corresponds to about 1.04 m2, which is not. "
-                "The two disagree, the right-to-left lumen ratio is 1.81 against a normal near "
-                "1.1, and the left ventricular WALL is labelled at 150.0 mL against 137.3 mL for "
-                "the right. Read together those say the left ventricular wall was labelled "
-                "inward at the expense of its own lumen, which is the same defect the pack "
-                "already reports as its 1.09:1 wall ratio, rather than the right ventricle being "
-                "too big. This is an observation about the pack, not a change to it: "
-                "repartitioning it is a separate decision and this context does not depend on "
+                "Recorded here because this context had to measure it and the reading changed "
+                "twice. Against paediatric CMR reference equations for the END-DIASTOLIC volumes "
+                "this specimen was fixed at — RVEDV = 83.8 * BSA^1.469 and LVEDV = 77.5 * "
+                "BSA^1.380 for males — the pack's 158.0 mL right ventricular lumen (v0.2.0, "
+                "enclosed blood filled) corresponds to a body surface area of about 1.5 m2, "
+                "which is ordinary for a fourteen-year-old boy, and its 88.2 mL LEFT ventricular "
+                "lumen to about 1.1 m2, which is not; the right-to-left lumen ratio is 1.8 "
+                "against a normal near 1.1. At v0.1.2 this was read as the left ventricular wall "
+                "labelled inward at the expense of its lumen, on a 1.09:1 wall ratio that was "
+                "mass with half a septum on each side. With the septum its own structure the "
+                "free walls measure about 2:1 in thickness, on the low side of normal, and the "
+                "pack now attributes the large right heart (RA + RV 235 mL against LA + LV "
+                "126 mL, a 41 mm tricuspid annulus) to perfusion fixation at about 50 mmHg "
+                "distending the compliant right heart. This is an observation about the pack, "
+                "not a change to it: no boundary was moved, and this context does not depend on "
                 "the answer."
             ),
             "subject": (
@@ -2336,7 +2348,9 @@ def main() -> None:
 
     problems: list[str] = []
     for context_id, derive, context_dir, evidence_dir in selected:
-        descriptor, evidence = derive(args.cache)
+        # A check writes nothing, the chest assets included: deriving them into
+        # place would leave a checkout that no longer matches its own commit.
+        descriptor, evidence = derive(args.cache, write_assets=not args.check)
 
         context_path = context_dir / "context.json"
         evidence_path = evidence_dir / "registration-report.json"

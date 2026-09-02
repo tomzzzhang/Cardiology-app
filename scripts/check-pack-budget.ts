@@ -11,13 +11,14 @@
  *
  * The budget was never a CHECK, though, only a step inside one pipeline. A pack
  * built by a different pipeline never meets it, and that is exactly what
- * happened: `pipeline/vhl_pack.py` writes surfaces straight off an authored
- * 384^3 partition and deliberately does not decimate — "no cross-label blur,
- * smoothing, thin-structure absorption, decimation, hole filling, or invented
- * geometry" is a stated property of that pack and a defensible one. The result
- * is 151.2 MB and 6.0 million triangles: ten times the byte budget and
- * twenty-seven times the triangle budget, and the reason the viewer is heavy on
- * that pack.
+ * happened: `pipeline/vhl_pack.py` wrote surfaces straight off an authored
+ * 384^3 partition and, through v0.1.2, deliberately did not decimate — "no
+ * cross-label blur, smoothing, thin-structure absorption, decimation, hole
+ * filling, or invented geometry" was a stated property of that pack. The result
+ * was 151.2 MB and 6.0 million triangles: ten times the byte budget and
+ * twenty-seven times the triangle budget. Since v0.2.0 the pack is refined as
+ * one partition and decimated to 1.2 million global faces (an owner decision of
+ * 2026-09-02); it is still over the byte budget, and still recorded here.
  *
  * So this asserts the outcome rather than trusting the step. The oversized pack
  * is recorded as a NAMED exception with its measured size, in the same spirit as
@@ -48,12 +49,13 @@ const GEOMETRY_BUDGET_BYTES = 15_000_000;
  */
 const OVER_BUDGET_EXCEPTIONS: Readonly<Record<string, string>> = {
   'normal-vhl-heart0102-chambers':
-    'About 151.2 MB of surfaces extracted from an authored 384^3 partition at grid resolution. ' +
-    'pipeline/vhl_pack.py decimates nothing on purpose — the pack states that no smoothing, ' +
-    'decimation or hole filling was applied — and that claim is the point of the pack. The ' +
-    'cost is real: it is roughly twenty-seven times the triangle budget and it is why the ' +
-    'viewer is noticeably heavier on this pack than on normal-rodero. Development-only, never ' +
-    'shipped. Decimating it is an owner decision about the pack, not about this check.',
+    'About 49.2 MB of refined surfaces for eighteen structures, 1.78 million triangles ' +
+    'after the split, from an authored 384^3 partition. Since v0.2.0 pipeline/vhl_pack.py ' +
+    'refines the partition as one welded mesh and decimates it globally to 1,200,000 faces ' +
+    'with the structure labels carried (owner decision, 2026-09-02: refine and decimate rather ' +
+    'than keep six million triangles); every face two structures share is written to both, ' +
+    'which is why the split total and the bytes stay above the budget. Development-only, ' +
+    'never shipped. Decimating further is an owner decision about the pack, not about this check.',
 };
 
 function assetBytes(packId: string): number {

@@ -2,9 +2,9 @@
   "meta": {
     "id": "normal-vhl-heart0102-chambers",
     "display_name": "Healthy Pediatric Heart \u2014 Heart0102, chamber-labelled",
-    "anatomy": "Normal paediatric heart, observer-labelled chambers and myocardium",
-    "canonical_variant": "Single 14-year-old specimen, MR-segmented tissue, no known cardiac history; six lumen and six wall identities hand-seeded by one observer",
-    "pack_version": "0.1.2",
+    "anatomy": "Normal paediatric heart, observer-labelled chambers and myocardium with the septa and valves as their own structures",
+    "canonical_variant": "Single 14-year-old specimen, MR-segmented tissue, no known cardiac history; six lumen and six wall identities hand-seeded by one observer, the two septa and four valve structures derived from those labels by stated geometric rules",
+    "pack_version": "0.2.0",
     "schema_version": "0.1"
   },
   "provenance": {
@@ -16,7 +16,7 @@
     "license_state": "non_commercial",
     "modified": {
       "flag": true,
-      "note": "HAND-SEEDED DERIVATIVE. Built by pipeline/vhl_pack.py from the CC BY-NC 4.0 source STL and two 384^3 label fields authored by one observer: 27 chamber seeds, 553 barrier marks, approximately 11,000 manual corrections, two traced valve rims, 375 groove strokes, and 1,076 region points. Every one of the twelve structure identities is the observer's interpretation, not a tag or group in the source. Six lumen and six per-chamber myocardium surfaces were extracted at the authored grid resolution with no cross-label blur, smoothing, thin-structure absorption, decimation, hole filling, or invented geometry. The wall labels were reduced to a 192^3 echo volume by dominant nonzero tag in each 2^3 block, with lower tag winning exact ties; zero is blood or outside. ORIENTATION MEASURED, NOT VETTED: the cardiac frame comes from the same one observer's chamber marks. It is a cardiac basis only; no patient/body frame is claimed. The source has no valve-ring geometry and no separately tagged cavae, so neither was invented and pipeline/anatomy.py's nine checks were deliberately not run on fabricated inputs. CAVEATS: RV lumen is 148.3 mL against an expected 60\u2013100 mL; its 384^3 label is one face-connected volume, while the extracted boundary topology is reported separately, and the excess volume is unresolved. RA lumen is 75.0 mL against 25\u201345 mL and includes the caval stubs and atrial appendage. LV wall : RV wall is 1.09 : 1, against about 2.6 : 1 for normal-rodero; three independent measurements agree this model carries no left-right wall asymmetry, so it must not be used to teach wall thickness. NOT PUBLISHED: license_state is non_commercial and CC BY-NC 4.0 remains binding. This new derivative does not alter the 2026-08-19 substrate rejection of normal-vhl-heart0102, which remains retained evidence. SIMULATED ECHO: the echo volume is generated from observer-authored wall labels, not acquired patient echocardiography. This CC BY-NC 4.0 pack is for non-commercial educational and research/development proof-of-concept use only. It is not for diagnosis, treatment, or clinical decision-making."
+      "note": "HAND-SEEDED DERIVATIVE. Built by pipeline/vhl_pack.py from the CC BY-NC 4.0 source STL and two 384^3 label fields authored by one observer: 27 chamber seeds, 553 barrier marks, approximately 11,000 manual corrections, two traced valve rims, 375 groove strokes, and 1,076 region points. Every one of the eighteen structure identities is the observer's interpretation or a stated geometric rule applied to it, not a tag or group in the source: six lumens (left and right ventricle, left and right atrium, aorta, pulmonary artery) and twelve wall structures (left and right ventricular free wall, left and right atrial myocardium, aortic and pulmonary artery wall, interventricular and interatrial septum, mitral and tricuspid annulus, aortic valve leaflets and pulmonary valve cusps). LABELS (round 7, pipeline/vhl_relabel.py, from the pinned round-6 fields): enclosed non-tissue space is blood and took the tag of the chamber it opens into, 18.68 mL in 17,344 pockets between the trabeculae, 0.16 mL that opens into nothing left unlabelled. The fill puts the LV against the RV across 1 voxel face and the LA against the RA across 5 voxel faces, through pockets that were already open to both; every other lumen adjacency is round 6's. Lumens are LV 88.2, RV 158.0, LA 37.4, RA 77.0, aorta 11.6, PA 21.0 mL. The interventricular septum (56.2 mL) and interatrial septum (5.1 mL) are the tissue between the two lumens (nearest-point directions more than 120 degrees apart, within 16 mm / 8 mm of the two together, at least 2 mm / 1.5 mm inside the epicardium) and are their own structures, not folded into the left ventricle. The aortic valve leaflets (0.75 mL; the valve is closed in this specimen) and pulmonary valve cusps (0.99 mL; open) are the tissue within 2.6 mm of both the vessel and its ventricle. The specimen has NO atrioventricular leaflets, so the mitral annulus (0.86 mL) and tricuspid annulus (1.48 mL) are the ring of tissue within 2.5 mm of each orifice rim (the source cannot tell the annulus fibrosus from the myocardium beside it) and are named annulus, never valve. Valve tissue takes precedence over septa, septa over chamber walls; 2,957 slivers (0.532 mL) that precedence stranded were merged into the wall they touch most. The atrioventricular boundaries are the round-6 least-squares discs (RA/RV flat to 0.1 mm, LA/LV to 0.7 mm) and were not moved: sliding each along its normal finds the mitral disc within 0.15 cm2 of the narrowest channel and the tricuspid disc 1.1 cm2 above a local minimum 10 mm on the atrial side, where a move would hand 15.75 mL from RA to RV for no gain. MESHES (pipeline/vhl_refine.py): the eighteen label surfaces were extracted exactly at the authored grid resolution and refined as ONE welded partition so that a face two structures share stays shared on both of them: 121 closed pieces under 1 mm3 (5.8 mm3 in total) were removed and 6 minor components of 1.43 to 59.36 mm3 (separate pieces of a label, and voids of unlabelled space inside a wall) were kept, not judged; partition-wide Taubin smoothing (30 isotropic iterations, then 600 on the MR slice axis only) moved vertices a median 0.116 mm, p99 0.455 mm, max 1.008 mm; global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse left 1,775,839 triangles after the split. No hole was filled and no geometry was invented. The wall labels were reduced to a 192^3 echo volume by dominant nonzero tag in each 2^3 block, with lower tag winning exact ties; zero is blood or outside. ORIENTATION MEASURED, NOT VETTED: the cardiac frame comes from the same one observer's chamber marks. It is a cardiac basis only; no patient/body frame is claimed. The source has no separately tagged cavae, pulmonary veins or appendage, so none was invented, and pipeline/anatomy.py's nine checks were deliberately not run on fabricated inputs. CAVEATS: RV lumen is 158.0 mL against an expected 60\u2013100 mL; its 384^3 label is one face-connected volume, while the extracted boundary topology is reported separately, and the excess volume is unresolved. RA lumen is 77.0 mL against 25\u201345 mL and includes the caval stubs and atrial appendage. RIGHT HEART SIZE: RA + RV = 235 mL against LA + LV = 126 mL, and a 41 mm tricuspid annulus against about 29 mm expected, are consistent with perfusion fixation at about 50 mmHg distending the compliant right heart. This specimen must not be used to teach chamber size, right-heart size or tricuspid annulus size; no label change addresses this and none was attempted. WALL THICKNESS: the earlier figure of 1.09 : 1 was wall mass with half the septum on each side. Measured on the free walls with the septum removed, the LV free wall is a median 4.2 mm thick locally (7.5 mm by ray) and the RV free wall 2.3 mm (3.5 mm by ray), about 2 : 1 against 2.5 to 3 : 1 in life: the model shows the left-right asymmetry at about 2 : 1, on the low side of normal. VIEWS: the 10 authored Draft views of v0.1.2 are carried over unchanged; their structures[] lists were measured against that revision's twelve structures and do not name the septa or the valve structures. NOT PUBLISHED: license_state is non_commercial and CC BY-NC 4.0 remains binding. This derivative does not alter the 2026-08-19 substrate rejection of normal-vhl-heart0102, which remains retained evidence. SIMULATED ECHO: the echo volume is generated from observer-authored wall labels, not acquired patient echocardiography. This CC BY-NC 4.0 pack is for non-commercial educational and research/development proof-of-concept use only. It is not for diagnosis, treatment, or clinical decision-making."
     },
     "derivation_chain": [
       "https://sketchfab.com/3d-models/healthy-pediatric-heart-model-heart0102-b7cb05c398894395a329cfff4c1caf0e",
@@ -24,7 +24,7 @@
       "pipeline/labeller/ and pipeline/vhl_* (one-observer authoring and 384^3 partition)",
       "pipeline/.cache/vhl/labels/round6-labels.npz (sha256 d29a1cec28eb5f8b350635c32571f7bdb681ddc9439e59ea239999d4ef4531b2)",
       "pipeline/.cache/vhl/labels/wall-labels-current.npz (sha256 7414ee196263ed80a93720e37cb4dd49b86346c747ece5f2ac4a9aaf2dd9ea72)",
-      "pipeline/vhl_pack.py (exact label surfaces, measured cardiac rotation, dominant-nonzero 192^3 wall volume, glTF/raw-u8 export)"
+      "pipeline/vhl_pack.py and pipeline/vhl_refine.py (exact label surfaces, measured cardiac rotation, one welded partition cleaned of sub-1 mm3 debris, Taubin-smoothed and quadric-decimated with labels carried, dominant-nonzero 192^3 wall volume, glTF/raw-u8 export)"
     ],
     "vetted": {
       "status": "draft",
@@ -44,14 +44,14 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 1 as left ventricular lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 1 as left ventricular lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 88.2 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 3,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 361,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 1 partition: 3 surface component(s), 0 boundary edge(s), and 361 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 1001,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (4 here, 0.012 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 11 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 1001 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -64,14 +64,14 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 2 as right ventricular lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 2 as right ventricular lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 158.0 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 5,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 593,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 2 partition: 5 surface component(s), 0 boundary edge(s), and 593 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 941,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (1 here, 0.063 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 7 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 941 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -84,14 +84,14 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 3 as left atrial lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 3 as left atrial lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 37.4 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 268,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 87,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 3 partition: 268 surface component(s), 0 boundary edge(s), and 87 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 114,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 1 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 114 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -104,14 +104,14 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 4 as right atrial lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 4 as right atrial lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 77.0 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 73,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 57,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 4 partition: 73 surface component(s), 0 boundary edge(s), and 57 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 208,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 1 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 208 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -124,14 +124,14 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 5 as aortic lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 5 as aortic lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 11.6 mL."
         },
         "topology": {
           "watertight": false,
           "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 5,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 5 partition: 1 surface component(s), 0 boundary edge(s), and 5 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 1,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 1 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -144,54 +144,54 @@
         "blood_pool": true,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 6 as pulmonary artery lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks."
+          "evidence": "One observer authored tag 6 as pulmonary artery lumen in round6-labels.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is a lumen cast come from those marks. pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens into a chamber that chamber's tag, blood being what fills the space between trabeculae (a pocket open to two chambers is split where their floods meet; 0.16 mL that opens into nothing stays unlabelled); 21.0 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 3,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 40,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 lumen tag 6 partition: 3 surface component(s), 0 boundary edge(s), and 40 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 48,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 48 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
       {
         "id": "lv-myocardium",
         "mesh_node": "lv-myocardium",
-        "display_label": "Left ventricular myocardium",
+        "display_label": "Left ventricular free wall",
         "parent": null,
         "identified": true,
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 1 as left ventricular myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 1 as the left ventricular wall (its half of the septum included) in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: interventricular septum (28.073 mL), mitral annulus (0.531 mL), aortic valve leaflets (0.345 mL), tricuspid annulus (0.132 mL), interatrial septum (0.069 mL); 120.82 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 13,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 3527,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 1 partition: 13 surface component(s), 0 boundary edge(s), and 3527 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 3209,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (18 here, 1.134 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 23 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 3209 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
       {
         "id": "rv-myocardium",
         "mesh_node": "rv-myocardium",
-        "display_label": "Right ventricular myocardium",
+        "display_label": "Right ventricular free wall",
         "parent": null,
         "identified": true,
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 2 as right ventricular myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 2 as the right ventricular wall (its half of the septum included) in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: interventricular septum (27.524 mL), tricuspid annulus (0.865 mL), pulmonary valve cusps (0.683 mL), aortic valve leaflets (0.027 mL), interatrial septum (0.006 mL); 108.24 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 20,
+          "components": 5,
           "boundary_edges": 0,
-          "nonmanifold_edges": 5077,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 2 partition: 20 surface component(s), 0 boundary edge(s), and 5077 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 4408,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (17 here, 0.895 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 23 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 5 surface component(s), 0 boundary edge(s), and 4408 non-manifold edge(s). Kept rather than judged, raw mm3 first: enclosed void(s) of unlabelled space of 2.27 (1.38 as shipped), 6.66 (10 as shipped), 4.62 (4.46 as shipped). Smoothing moves a small isolated piece by far more than it moves a wall. Decimation separated 1 piece(s) of 3.44 mm3 at a pinch; they are the same tissue and were kept. Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -204,14 +204,14 @@
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 3 as left atrial myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 3 as left atrial myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: interatrial septum (2.703 mL), mitral annulus (0.332 mL), interventricular septum (0.203 mL), tricuspid annulus (0.027 mL), and 0.005 mL of slivers merged into neighbouring walls; 21.65 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 13,
+          "components": 2,
           "boundary_edges": 0,
-          "nonmanifold_edges": 3104,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 3 partition: 13 surface component(s), 0 boundary edge(s), and 3104 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 1886,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (10 here, 1.102 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 7 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 2 surface component(s), 0 boundary edge(s), and 1886 non-manifold edge(s). Kept rather than judged, raw mm3 first: separate piece(s) of the label of 59.36 (70.26 as shipped). Smoothing moves a small isolated piece by far more than it moves a wall. Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -224,14 +224,14 @@
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 4 as right atrial myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 4 as right atrial myocardium in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: interatrial septum (2.303 mL), tricuspid annulus (0.454 mL), interventricular septum (0.155 mL), and 0.002 mL of slivers merged into neighbouring walls; 29.4 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 16,
+          "components": 5,
           "boundary_edges": 0,
-          "nonmanifold_edges": 5073,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 4 partition: 16 surface component(s), 0 boundary edge(s), and 5073 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 1893,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (54 here, 2.383 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 28 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 5 surface component(s), 0 boundary edge(s), and 1893 non-manifold edge(s). Kept rather than judged, raw mm3 first: separate piece(s) of the label of 1.43 (0.15 as shipped), 2.38 (1.12 as shipped). Smoothing moves a small isolated piece by far more than it moves a wall. Decimation separated 2 piece(s) of 1.49, 90.45 mm3 at a pinch; they are the same tissue and were kept. Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -244,14 +244,14 @@
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 5 as aortic wall in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 5 as aortic wall in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: aortic valve leaflets (0.374 mL), interventricular septum (0.241 mL), pulmonary valve cusps (0.009 mL), and 0.006 mL of slivers merged into neighbouring walls; 8.13 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 2,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 3177,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 5 partition: 2 surface component(s), 0 boundary edge(s), and 3177 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 1695,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (1 here, 0.02 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 4 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 1695 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       },
@@ -264,14 +264,134 @@
         "blood_pool": false,
         "blood_pool_decision": {
           "basis": "authored",
-          "evidence": "One observer authored tag 6 as pulmonary artery wall in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks."
+          "evidence": "One observer authored tag 6 as pulmonary artery wall in wall-labels-current.npz. The source STL contains no chamber tags or named groups; this identity and the decision that the structure is tissue rather than a lumen cast come from those marks. What ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: pulmonary valve cusps (0.294 mL), interventricular septum (0.006 mL); 10.51 mL."
         },
         "topology": {
           "watertight": false,
-          "components": 12,
+          "components": 1,
           "boundary_edges": 0,
-          "nonmanifold_edges": 4406,
-          "declared_reason": "Measured as shipped from the observer-authored 384^3 wall tag 6 partition: 12 surface component(s), 0 boundary edge(s), and 4406 non-manifold edge(s). No component was merged, no opening was filled, and no geometry was invented to make this clean."
+          "nonmanifold_edges": 2445,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (15 here, 0.13 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 11 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 2445 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "interventricular-septum",
+        "mesh_node": "interventricular-septum",
+        "display_label": "Interventricular septum",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as tissue between the left and right ventricular lumens: the nearest points of the two lumens more than 120 degrees apart, within 16 mm of the two together, at least 2 mm inside the epicardium, closed two voxels and opened one, largest face-connected piece. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 56.2 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 2002,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them; 1 closed sliver(s) under 1 mm3 that the decimation left were removed by the same rule. Measured as written: 1 surface component(s), 0 boundary edge(s), and 2002 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "interatrial-septum",
+        "mesh_node": "interatrial-septum",
+        "display_label": "Interatrial septum",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as tissue between the left and right atrial lumens: the nearest points of the two lumens more than 120 degrees apart, within 8 mm of the two together, at least 1.5 mm inside the epicardium, excluding the interventricular septum, closed one voxel and opened one, largest face-connected piece. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 5.08 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 230,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (1 here, 0.014 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 230 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "mitral-annulus",
+        "mesh_node": "mitral-annulus",
+        "display_label": "Mitral annulus",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as the ring of tissue within 2.5 mm of the rim of the open mitral orifice (left atrial voxels face-adjacent to left ventricular voxels, where they touch tissue), largest piece. The specimen has no atrioventricular leaflets, so the ring at the rim is named annulus; the source cannot tell the annulus fibrosus from the myocardium beside it. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 0.86 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 44,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 44 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "tricuspid-annulus",
+        "mesh_node": "tricuspid-annulus",
+        "display_label": "Tricuspid annulus",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as the ring of tissue within 2.5 mm of the rim of the open tricuspid orifice (right atrial voxels face-adjacent to right ventricular voxels, where they touch tissue), largest piece. The specimen has no atrioventricular leaflets, so the ring at the rim is named annulus; the source cannot tell the annulus fibrosus from the myocardium beside it. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 1.48 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 36,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 36 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "aortic-valve-leaflets",
+        "mesh_node": "aortic-valve-leaflets",
+        "display_label": "Aortic valve leaflets",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as tissue within 2.6 mm of both the aortic and the left ventricular lumen and at least 3 mm inside the epicardium, closed one voxel, largest piece. The valve is closed in this specimen (the two lumens never touch), so this is the leaflet mass. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 0.75 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 9,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 9 non-manifold edge(s). Nothing was invented to make this clean."
+        },
+        "stylized": false
+      },
+      {
+        "id": "pulmonary-valve-cusps",
+        "mesh_node": "pulmonary-valve-cusps",
+        "display_label": "Pulmonary valve cusps",
+        "parent": null,
+        "identified": true,
+        "blood_pool": false,
+        "blood_pool_decision": {
+          "basis": "authored",
+          "evidence": "Tissue rather than a lumen cast because every voxel of it lies in the observer's authored tissue mask (wall-labels-current.npz); which tissue structure it is was decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the blood-filled lumen field, as tissue within 2.6 mm of both the pulmonary and the right ventricular lumen and at least 3 mm inside the epicardium, closed one voxel, largest piece. The valve is open in this specimen, so this is the three cusps against the sinus wall. It also carries the slivers of neighbouring wall tag that taking it out of the wall stranded on it; 0.99 mL."
+        },
+        "topology": {
+          "watertight": false,
+          "components": 1,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 54,
+          "declared_reason": "Refined display surface of the observer-authored 384^3 partition: closed pieces under 1 mm3 removed (0 here, 0 mm3), partition-wide Taubin smoothing (30 isotropic + 600 slice-axis iterations), global quadric decimation to 1,200,000 faces with the structure labels carried through every collapse, so a face two structures share stays shared, vertex for vertex, on both of them. Measured as written: 1 surface component(s), 0 boundary edge(s), and 54 non-manifold edge(s). Nothing was invented to make this clean."
         },
         "stylized": false
       }
@@ -351,13 +471,13 @@
           -0.3661907112327028
         ],
         "basal": [
-          0.5139748304843037,
-          0.20990598219700565,
+          0.5139748304843038,
+          0.20990598219700562,
           0.8317267293207197
         ],
         "anterior": [
           -0.32937135910016146,
-          -0.8469825836840842,
+          -0.8469825836840843,
           0.4172948726504385
         ]
       },
@@ -385,9 +505,9 @@
   },
   "interaction": {
     "pivot": [
-      -8.145851135253906,
-      -5.417476654052734,
-      19.39028263092041
+      -8.135398864746094,
+      -5.381134033203125,
+      19.29373264312744
     ],
     "free_cut": {
       "normal": [
@@ -411,8 +531,8 @@
       -0.6304359948280422,
       -0.4726607381114346,
       0.0,
-      0.6634131213476695,
-      0.2709361909952837,
+      0.6634131213476696,
+      0.27093619099528365,
       1.0735514520954692,
       0.0,
       -0.42513615154513934,
@@ -460,6 +580,42 @@
         "structure": "pulmonary-artery-wall",
         "echogenicity": 0.7,
         "attenuation": 0.6
+      },
+      {
+        "id": 30,
+        "structure": "interventricular-septum",
+        "echogenicity": 0.55,
+        "attenuation": 0.45
+      },
+      {
+        "id": 31,
+        "structure": "interatrial-septum",
+        "echogenicity": 0.55,
+        "attenuation": 0.45
+      },
+      {
+        "id": 7,
+        "structure": "mitral-annulus",
+        "echogenicity": 0.7,
+        "attenuation": 0.6
+      },
+      {
+        "id": 8,
+        "structure": "tricuspid-annulus",
+        "echogenicity": 0.7,
+        "attenuation": 0.6
+      },
+      {
+        "id": 9,
+        "structure": "aortic-valve-leaflets",
+        "echogenicity": 0.7,
+        "attenuation": 0.6
+      },
+      {
+        "id": 10,
+        "structure": "pulmonary-valve-cusps",
+        "echogenicity": 0.7,
+        "attenuation": 0.6
       }
     ],
     "scatterer_seed": 20260822
@@ -474,9 +630,9 @@
       "indicator_clock": "12:00",
       "probe": {
         "origin": [
-          -8.145851135253906,
-          -5.417476654052734,
-          223.56950196100584
+          -8.135398864746094,
+          -5.381134033203125,
+          223.32390049200202
         ],
         "beam_axis": [
           0.0,
@@ -528,7 +684,13 @@
         "la-myocardium",
         "ra-myocardium",
         "aortic-wall",
-        "pulmonary-artery-wall"
+        "pulmonary-artery-wall",
+        "interventricular-septum",
+        "interatrial-septum",
+        "mitral-annulus",
+        "tricuspid-annulus",
+        "aortic-valve-leaflets",
+        "pulmonary-valve-cusps"
       ],
       "measurements": [],
       "lesion_attachments": [],
@@ -545,7 +707,13 @@
           "la-myocardium",
           "ra-myocardium",
           "aortic-wall",
-          "pulmonary-artery-wall"
+          "pulmonary-artery-wall",
+          "interventricular-septum",
+          "interatrial-septum",
+          "mitral-annulus",
+          "tricuspid-annulus",
+          "aortic-valve-leaflets",
+          "pulmonary-valve-cusps"
         ],
         "hidden": []
       },

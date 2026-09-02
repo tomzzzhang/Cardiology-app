@@ -128,28 +128,28 @@
   "chest_scaling": {
     "target_cardiothoracic_ratio": 0.4911,
     "achieved_cardiothoracic_ratio": 0.4911,
-    "uniform_scale_factor": 1.211184,
-    "unrounded_solution": 1.211184312539,
+    "uniform_scale_factor": 1.200521,
+    "unrounded_solution": 1.200520741471,
     "search_bounds": [
       0.5,
       2.5
     ],
     "bisection_steps": 60,
     "rounded_to_decimals": 6,
-    "transverse_cardiac_width_mm": 140.13,
-    "internal_thoracic_width_mm": 285.33,
+    "transverse_cardiac_width_mm": 138.89,
+    "internal_thoracic_width_mm": 282.82,
     "at_each_scale": [
       {
         "scale": 1.0,
-        "cardiothoracic_ratio": 0.5975,
-        "transverse_cardiac_width_mm": 140.91,
+        "cardiothoracic_ratio": 0.5918,
+        "transverse_cardiac_width_mm": 139.58,
         "internal_thoracic_width_mm": 235.85
       },
       {
-        "scale": 1.211184,
+        "scale": 1.200521,
         "cardiothoracic_ratio": 0.4911,
-        "transverse_cardiac_width_mm": 140.13,
-        "internal_thoracic_width_mm": 285.33
+        "transverse_cardiac_width_mm": 138.89,
+        "internal_thoracic_width_mm": 282.82
       }
     ],
     "native_pair": {
@@ -169,69 +169,69 @@
   "landmarks_body_mm": {
     "chambers": {
       "left_ventricle": [
-        42.83580218494757,
-        -144.75892636484943,
-        1480.4652300339765
+        42.45868511710478,
+        -143.48450032237494,
+        1467.431536765363
       ],
       "right_ventricle": [
-        24.48298174391733,
-        -175.55461177792938,
-        1485.1990949639705
+        24.2674389078698,
+        -174.00906723194126,
+        1472.1237257800967
       ],
       "left_atrium": [
-        22.778109810447077,
-        -112.65684236710516,
-        1506.2586548996985
+        22.577576295383473,
+        -111.66503607659897,
+        1492.9978819393593
       ],
       "right_atrium": [
-        -17.048540306994468,
-        -146.34807286999205,
-        1491.4011575623574
+        -16.898448673276153,
+        -145.05965632798626,
+        1478.2711867708942
       ]
     },
     "base": [
-      2.8647847517263054,
-      -129.50245761854862,
-      1498.829906231028
+      2.83956381105366,
+      -128.36234620229263,
+      1485.6345343551268
     ],
     "apex": [
-      76.00698973089601,
-      -185.32649345043947,
-      1441.6427222792968
+      75.33784075642099,
+      -183.69491938765293,
+      1428.9508139089219
     ]
   },
   "landmarks_pack_model_mm": {
     "chambers": {
       "left_ventricle": [
-        18.06257383742175,
-        -15.486131013679076,
-        14.884761656809115
+        22.37242297121701,
+        -19.205791483945493,
+        17.10890235522812
       ],
       "right_ventricle": [
-        -17.446258603881933,
-        -23.654417184693287,
-        26.611650629436756
+        -14.850432741096677,
+        -27.661034649016862,
+        28.488359290153674
       ],
       "left_atrium": [
-        -3.389592121858846,
-        31.699923647049474,
-        -1.0049937572911074
+        -3.7354456578131536,
+        31.28715853057113,
+        -1.4867397635910937
       ],
       "right_atrium": [
-        -45.30591913714849,
-        20.985801183160596,
-        2.2925534749045404
+        -47.941004900857536,
+        17.118416224720775,
+        2.6128478217413442
       ]
     },
     "base": [
-      -24.34775562950367,
-      26.342862415105035,
-      0.6437798588067165
+      -25.838225279335344,
+      24.202787377645954,
+      0.5630540290751253
     ],
     "apex": [
-      40.14716784786966,
-      -62.058170979491344,
-      30.54398749164156
+      39.35077765931865,
+      -61.72766138528946,
+      31.537389925097155
     ]
   },
   "published_seed_centroids_against_lumen_centroids": {
@@ -242,11 +242,11 @@
         16.557
       ],
       "lumen_centroid_pack_mm": [
-        18.063,
-        -15.486,
-        14.885
+        22.372,
+        -19.206,
+        17.109
       ],
-      "separation_mm": 4.815
+      "separation_mm": 10.159
     },
     "right_ventricle": {
       "seed_centroid_pack_mm": [
@@ -255,11 +255,11 @@
         16.557
       ],
       "lumen_centroid_pack_mm": [
-        -17.446,
-        -23.654,
-        26.612
+        -14.85,
+        -27.661,
+        28.488
       ],
-      "separation_mm": 19.856
+      "separation_mm": 24.846
     },
     "left_atrium": {
       "seed_centroid_pack_mm": [
@@ -268,11 +268,11 @@
         -4.573
       ],
       "lumen_centroid_pack_mm": [
-        -3.39,
-        31.7,
-        -1.005
+        -3.735,
+        31.287,
+        -1.487
       ],
-      "separation_mm": 11.949
+      "separation_mm": 11.714
     },
     "right_atrium": {
       "seed_centroid_pack_mm": [
@@ -281,11 +281,11 @@
         37.686
       ],
       "lumen_centroid_pack_mm": [
-        -45.306,
-        20.986,
-        2.293
+        -47.941,
+        17.118,
+        2.613
       ],
-      "separation_mm": 58.948
+      "separation_mm": 62.028
     }
   },
   "fit": {
@@ -297,22 +297,22 @@
       "apex_direction": 1.0
     },
     "per_landmark_residual_mm": {
-      "left_ventricle": 11.208244238033044,
-      "right_ventricle": 6.5125540559593995,
-      "left_atrium": 7.316961602742517,
-      "right_atrium": 11.915196019866265,
-      "apex_direction": 7.839154032232314
+      "left_ventricle": 14.884545419426372,
+      "right_ventricle": 7.101484173086532,
+      "left_atrium": 6.036973580238807,
+      "right_atrium": 12.031439544940417,
+      "apex_direction": 8.437138274166166
     },
-    "rms_residual_mm": 9.219547260685891,
-    "max_residual_mm": 11.915196019866265,
-    "long_axis_disagreement_deg": 3.5083687175253764,
-    "apex_separation_mm": 6.909044547093253,
+    "rms_residual_mm": 10.240768131278259,
+    "max_residual_mm": 14.884545419426372,
+    "long_axis_disagreement_deg": 3.3503466711383108,
+    "apex_separation_mm": 6.105912529309788,
     "scheme": "chamber_centroids_and_apex_direction",
-    "shared_direction_length_mm": 108.3350318876782,
-    "pack_base_to_apex_mm": 113.4387952865836,
-    "bodyparts_base_to_apex_mm": 108.3350318876782,
-    "irreducible_length_difference_mm": 5.1037633989054,
-    "apex_separation_attributable_to_fit_mm": 1.805281148187853,
+    "shared_direction_length_mm": 107.38127387484255,
+    "pack_base_to_apex_mm": 112.21879349260045,
+    "bodyparts_base_to_apex_mm": 107.38127387484255,
+    "irreducible_length_difference_mm": 4.837519617757906,
+    "apex_separation_attributable_to_fit_mm": 1.2683929115518824,
     "alternatives": {
       "chamber_centroids_only": {
         "weights": {
@@ -322,15 +322,15 @@
           "right_atrium": 1.0
         },
         "per_landmark_residual_mm": {
-          "left_ventricle": 10.06888715131413,
-          "right_ventricle": 3.0960642663333653,
-          "left_atrium": 8.876921227410328,
-          "right_atrium": 8.134500669641735
+          "left_ventricle": 13.61578130903274,
+          "right_ventricle": 3.725986336604557,
+          "left_atrium": 8.534681521310146,
+          "right_atrium": 9.978981544091992
         },
-        "rms_residual_mm": 7.999030160419685,
-        "max_residual_mm": 10.06888715131413,
-        "long_axis_disagreement_deg": 12.849271459960539,
-        "apex_separation_mm": 22.866885871042896
+        "rms_residual_mm": 9.639674996641364,
+        "max_residual_mm": 13.61578130903274,
+        "long_axis_disagreement_deg": 11.000440874590332,
+        "apex_separation_mm": 19.087739188453124
       },
       "chamber_centroids_and_apex_point": {
         "weights": {
@@ -341,16 +341,16 @@
           "apex_point": 1.0
         },
         "per_landmark_residual_mm": {
-          "left_ventricle": 10.219309410156185,
-          "right_ventricle": 6.451163768297997,
-          "left_atrium": 7.195610372020305,
-          "right_atrium": 12.825322184671787,
-          "apex_point": 6.606484318289977
+          "left_ventricle": 13.931218023469366,
+          "right_ventricle": 6.736106923327061,
+          "left_atrium": 6.263961276367493,
+          "right_atrium": 12.997948992134969,
+          "apex_point": 6.167665859832219
         },
-        "rms_residual_mm": 9.010695107485098,
-        "max_residual_mm": 12.825322184671787,
-        "long_axis_disagreement_deg": 3.3756692661372356,
-        "apex_separation_mm": 6.606484318289977
+        "rms_residual_mm": 9.855739070535972,
+        "max_residual_mm": 13.931218023469366,
+        "long_axis_disagreement_deg": 3.2127918997098175,
+        "apex_separation_mm": 6.167665859832219
       }
     }
   },
@@ -369,32 +369,32 @@
         "triangles": 30000,
         "triangle_budget": 30000,
         "decimated": true,
-        "max_vertex_to_source_vertex_mm": 8.5128,
+        "max_vertex_to_source_vertex_mm": 8.4374,
         "bounds_before_mm": {
           "min": [
-            -404.68,
-            -298.9,
-            -94.607
+            -401.117,
+            -296.268,
+            -93.774
           ],
           "max": [
-            403.112,
-            54.803,
-            1987.989
+            399.563,
+            54.321,
+            1970.487
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -336.612,
-            -273.157,
-            1143.3
+            -333.648,
+            -270.752,
+            1133.234
           ],
           "max": [
-            335.108,
-            54.803,
-            1703.034
+            332.158,
+            54.321,
+            1688.041
           ]
         },
-        "crop": "cropped to z in [1163, 1696] mm; 203,382 -> 44,745 triangles. The cut edge is left open rather than capped."
+        "crop": "cropped to z in [1153, 1681] mm; 203,382 -> 44,745 triangles. The cut edge is left open rather than capped."
       },
       "ribs": {
         "concepts": [
@@ -449,29 +449,29 @@
         "triangles": 35000,
         "triangle_budget": 35000,
         "decimated": true,
-        "max_vertex_to_source_vertex_mm": 5.6133,
+        "max_vertex_to_source_vertex_mm": 4.8554,
         "bounds_before_mm": {
           "min": [
-            -166.035,
-            -258.99,
-            1220.946
+            -164.573,
+            -256.71,
+            1210.197
           ],
           "max": [
-            164.452,
-            -4.41,
-            1659.903
+            163.004,
+            -4.372,
+            1645.29
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -166.038,
-            -258.99,
-            1220.884
+            -164.576,
+            -256.71,
+            1210.135
           ],
           "max": [
-            164.531,
-            -4.393,
-            1659.966
+            163.088,
+            -4.354,
+            1645.37
           ]
         }
       },
@@ -493,26 +493,26 @@
         "max_vertex_to_source_vertex_mm": 0.0,
         "bounds_before_mm": {
           "min": [
-            -33.247,
-            -258.99,
-            1409.842
+            -32.954,
+            -256.71,
+            1397.43
           ],
           "max": [
-            33.247,
-            -158.424,
-            1605.122
+            32.954,
+            -157.029,
+            1590.99
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -33.247,
-            -258.99,
-            1409.842
+            -32.954,
+            -256.71,
+            1397.43
           ],
           "max": [
-            33.247,
-            -158.424,
-            1605.122
+            32.954,
+            -157.029,
+            1590.99
           ]
         }
       },
@@ -551,29 +551,29 @@
         "triangles": 15999,
         "triangle_budget": 16000,
         "decimated": true,
-        "max_vertex_to_source_vertex_mm": 3.8764,
+        "max_vertex_to_source_vertex_mm": 3.9828,
         "bounds_before_mm": {
           "min": [
-            -45.278,
-            -122.796,
-            1271.695
+            -44.879,
+            -121.715,
+            1260.499
           ],
           "max": [
-            43.991,
+            43.604,
             0.022,
-            1667.679
+            1652.997
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -45.265,
-            -122.85,
-            1271.585
+            -44.867,
+            -121.751,
+            1260.391
           ],
           "max": [
-            43.928,
-            0.022,
-            1667.643
+            43.541,
+            -0.117,
+            1652.961
           ]
         }
       },
@@ -867,32 +867,32 @@
         "source_element_count": 280,
         "raw_triangles": 114750,
         "triangles_before_decimation": 114750,
-        "triangles": 25998,
+        "triangles": 25999,
         "triangle_budget": 26000,
         "decimated": true,
-        "max_vertex_to_source_vertex_mm": 5.6302,
+        "max_vertex_to_source_vertex_mm": 5.5839,
         "bounds_before_mm": {
           "min": [
-            -141.151,
-            -215.435,
-            1228.855
+            -139.909,
+            -213.538,
+            1218.037
           ],
           "max": [
-            151.921,
-            -24.604,
-            1642.293
+            150.584,
+            -24.387,
+            1627.834
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -141.119,
-            -215.329,
-            1228.792
+            -139.877,
+            -213.433,
+            1217.974
           ],
           "max": [
-            151.921,
-            -24.604,
-            1642.236
+            150.584,
+            -24.387,
+            1627.778
           ]
         }
       },
@@ -909,29 +909,29 @@
         "triangles": 11999,
         "triangle_budget": 12000,
         "decimated": true,
-        "max_vertex_to_source_vertex_mm": 5.6079,
+        "max_vertex_to_source_vertex_mm": 5.5561,
         "bounds_before_mm": {
           "min": [
-            -148.163,
-            -248.684,
-            1194.048
+            -146.859,
+            -246.495,
+            1183.536
           ],
           "max": [
-            146.387,
-            -31.389,
-            1444.434
+            145.099,
+            -31.112,
+            1431.717
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -148.203,
-            -248.684,
-            1193.998
+            -146.898,
+            -246.495,
+            1183.486
           ],
           "max": [
-            146.42,
-            -31.396,
-            1444.417
+            145.131,
+            -31.102,
+            1431.7
           ]
         }
       },
@@ -953,26 +953,26 @@
         "max_vertex_to_source_vertex_mm": 0.0,
         "bounds_before_mm": {
           "min": [
-            -175.957,
-            -178.139,
-            1584.871
+            -174.408,
+            -176.57,
+            1570.918
           ],
           "max": [
-            174.34,
-            -65.873,
-            1641.687
+            172.805,
+            -65.293,
+            1627.234
           ]
         },
         "bounds_after_mm": {
           "min": [
-            -175.957,
-            -178.139,
-            1584.871
+            -174.408,
+            -176.57,
+            1570.918
           ],
           "max": [
-            174.34,
-            -65.873,
-            1641.687
+            172.805,
+            -65.293,
+            1627.234
           ]
         }
       }
@@ -982,72 +982,72 @@
     },
     "totals": {
       "raw_triangles": 644232,
-      "triangles": 129432,
+      "triangles": 129433,
       "groups": 7,
       "draw_calls": 7,
-      "gltf_bytes": 7007,
-      "bin_bytes": 3432288,
-      "total_bytes": 3439295
+      "gltf_bytes": 7009,
+      "bin_bytes": 3494988,
+      "total_bytes": 3501997
     },
-    "uniform_scale_factor": 1.211184,
+    "uniform_scale_factor": 1.200521,
     "skin_crop_z_mm": [
-      1162.737,
-      1695.658
+      1152.5,
+      1680.729
     ],
     "clearance_to_registered_heart": {
       "skin": {
-        "min_mm": 38.135,
-        "median_mm": 86.687,
+        "min_mm": 38.59,
+        "median_mm": 86.503,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       },
       "ribs": {
-        "min_mm": 14.636,
-        "median_mm": 53.69,
+        "min_mm": 15.424,
+        "median_mm": 52.743,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       },
       "sternum": {
-        "min_mm": 14.765,
-        "median_mm": 62.671,
+        "min_mm": 15.733,
+        "median_mm": 63.767,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       },
       "spine": {
-        "min_mm": 14.993,
-        "median_mm": 81.56,
+        "min_mm": 12.839,
+        "median_mm": 83.07,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       },
       "lungs": {
-        "min_mm": 0.069,
-        "median_mm": 29.403,
-        "heart_points_within_5mm": 31589,
-        "heart_points": 2988093
+        "min_mm": 0.147,
+        "median_mm": 28.166,
+        "heart_points_within_5mm": 7218,
+        "heart_points": 868220
       },
       "diaphragm": {
-        "min_mm": 8.189,
-        "median_mm": 61.177,
+        "min_mm": 7.887,
+        "median_mm": 57.655,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       },
       "shoulder": {
-        "min_mm": 36.082,
-        "median_mm": 103.187,
+        "min_mm": 34.346,
+        "median_mm": 105.975,
         "heart_points_within_5mm": 0,
-        "heart_points": 2988093
+        "heart_points": 868220
       }
     },
     "registered_heart_bounds_body_mm": {
       "min": [
-        -44.97,
-        -206.29,
-        1430.43
+        -45.75,
+        -203.07,
+        1418.02
       ],
       "max": [
-        95.15,
-        -93.25,
-        1554.64
+        93.14,
+        -89.33,
+        1543.36
       ]
     },
     "heart_inside_the_rib_cage": {
@@ -1055,34 +1055,34 @@
       "structures": {
         "spine": {
           "direction": "heart anterior to the spine's anterior surface",
-          "heart_points_facing_it": 2988093,
-          "heart_points_total": 2988093,
-          "min_clearance_mm": 14.329,
-          "median_clearance_mm": 76.157,
+          "heart_points_facing_it": 868220,
+          "heart_points_total": 868220,
+          "min_clearance_mm": 11.029,
+          "median_clearance_mm": 76.855,
           "violations": 0
         },
         "sternum": {
           "direction": "heart posterior to the sternum's posterior surface",
-          "heart_points_facing_it": 1284651,
-          "heart_points_total": 2988093,
-          "min_clearance_mm": 14.589,
-          "median_clearance_mm": 71.599,
+          "heart_points_facing_it": 335228,
+          "heart_points_total": 868220,
+          "min_clearance_mm": 15.0,
+          "median_clearance_mm": 74.979,
           "violations": 0
         },
         "ribs_left": {
           "direction": "heart medial to the left rib cage",
-          "heart_points_facing_it": 2141956,
-          "heart_points_total": 2988093,
-          "min_clearance_mm": 32.16,
-          "median_clearance_mm": 112.479,
+          "heart_points_facing_it": 648921,
+          "heart_points_total": 868220,
+          "min_clearance_mm": 32.391,
+          "median_clearance_mm": 107.905,
           "violations": 0
         },
         "ribs_right": {
           "direction": "heart medial to the right rib cage",
-          "heart_points_facing_it": 2165143,
-          "heart_points_total": 2988093,
-          "min_clearance_mm": 77.139,
-          "median_clearance_mm": 160.389,
+          "heart_points_facing_it": 652674,
+          "heart_points_total": 868220,
+          "min_clearance_mm": 74.931,
+          "median_clearance_mm": 165.985,
           "violations": 0
         }
       },
@@ -1092,32 +1092,32 @@
       "what_this_checks": "Orientation and position against BodyParts3D's own heart in the same chest, and against the textbook facts a rigid chamber fit is not told: that a heart rests on the diaphragm, sits behind the sternum with the right ventricle in front, keeps about two thirds of itself left of midline, and points its apex to just medial of the left mid-clavicular line.",
       "chamber_topology_margins_mm": {
         "placed": {
-          "right atrium is right of the left atrium": 36.6,
-          "right ventricle is right of the left ventricle": 28.1,
-          "right ventricle is anterior to the left ventricle": 25.4,
-          "left atrium is posterior to the right atrium": 23.3,
-          "atria are superior to the ventricles": 25.4,
-          "left ventricle is left of the right atrium": 68.0
+          "right atrium is right of the left atrium": 38.6,
+          "right ventricle is right of the left ventricle": 30.2,
+          "right ventricle is anterior to the left ventricle": 25.3,
+          "left atrium is posterior to the right atrium": 26.0,
+          "atria are superior to the ventricles": 26.8,
+          "left ventricle is left of the right atrium": 74.6
         },
         "native_control": {
-          "right atrium is right of the left atrium": 39.8,
-          "right ventricle is right of the left ventricle": 18.4,
-          "right ventricle is anterior to the left ventricle": 30.8,
-          "left atrium is posterior to the right atrium": 33.7,
-          "atria are superior to the ventricles": 16.0,
-          "left ventricle is left of the right atrium": 59.9
+          "right atrium is right of the left atrium": 39.5,
+          "right ventricle is right of the left ventricle": 18.2,
+          "right ventricle is anterior to the left ventricle": 30.5,
+          "left atrium is posterior to the right atrium": 33.4,
+          "atria are superior to the ventricles": 15.9,
+          "left ventricle is left of the right atrium": 59.4
         },
         "note": "All positive is correct on both. Signs, not sizes, are the test."
       },
       "long_axis": {
         "placed": {
           "unit_body": [
-            0.719,
-            -0.4836,
-            -0.4992
+            0.717,
+            -0.4899,
+            -0.4959
           ],
-          "leftward_tilt_off_midsagittal_deg": 55.2,
-          "anterior_tilt_off_coronal_deg": 44.1
+          "leftward_tilt_off_midsagittal_deg": 55.3,
+          "anterior_tilt_off_coronal_deg": 44.7
         },
         "native_control": {
           "unit_body": [
@@ -1128,47 +1128,47 @@
           "leftward_tilt_off_midsagittal_deg": 52.0,
           "anterior_tilt_off_coronal_deg": 44.3
         },
-        "disagreement_deg": 3.51
+        "disagreement_deg": 3.35
       },
       "apex_and_midline": {
         "midline_x_mm": 0.0,
-        "left_mid_clavicular_line_x_mm": 92.24,
-        "placed_apex_x_mm": 81.53,
-        "placed_apex_medial_to_mid_clavicular_line_mm": 10.72,
-        "placed_left_border_past_mid_clavicular_line_mm": 2.91,
-        "native_left_border_past_mid_clavicular_line_mm": 3.91,
-        "placed_percent_left_of_midline": 74.36,
+        "left_mid_clavicular_line_x_mm": 91.43,
+        "placed_apex_x_mm": 78.55,
+        "placed_apex_medial_to_mid_clavicular_line_mm": 12.88,
+        "placed_left_border_past_mid_clavicular_line_mm": 1.71,
+        "native_left_border_past_mid_clavicular_line_mm": 3.88,
+        "placed_percent_left_of_midline": 76.13,
         "native_percent_left_of_midline": 68.84
       },
       "contact": {
         "placed": {
-          "gap_to_sternum_mm": 14.59,
-          "gap_above_diaphragm_dome_mm": 7.19,
+          "gap_to_sternum_mm": 15.0,
+          "gap_above_diaphragm_dome_mm": 7.82,
           "points_below_the_dome": 0
         },
         "native_control": {
-          "gap_to_sternum_mm": 7.15,
-          "gap_above_diaphragm_dome_mm": -4.59,
-          "points_below_the_dome": 418
+          "gap_to_sternum_mm": 6.1,
+          "gap_above_diaphragm_dome_mm": -4.55,
+          "points_below_the_dome": 409
         },
-        "sternal_gap_excess_over_native_mm": 7.44,
+        "sternal_gap_excess_over_native_mm": 8.9,
         "rests_on_the_diaphragm": {
           "placed": false,
           "native_control": true
         },
-        "verdict": "The placed heart sits +7.44 mm further off the sternum than the native pair does, and its relationship to the diaphragm differs in KIND rather than degree: it clears the dome by 7.19 mm at every one of its vertices, where the native heart overlaps the dome by 4.59 mm across 418 of its own. Anatomy texts agree that a heart RESTS on the superior surface of the diaphragm, so this one is sitting too high. Neither gap is a bare fitting error a better registration would remove \u2014 see shape \u2014 and neither is repaired here, because moving the heart to make it touch would be authoring a placement rather than measuring one."
+        "verdict": "The placed heart sits +8.90 mm further off the sternum than the native pair does, and its relationship to the diaphragm differs in KIND rather than degree: it clears the dome by 7.82 mm at every one of its vertices, where the native heart overlaps the dome by 4.55 mm across 409 of its own. Anatomy texts agree that a heart RESTS on the superior surface of the diaphragm, so this one is sitting too high. Neither gap is a bare fitting error a better registration would remove \u2014 see shape \u2014 and neither is repaired here, because moving the heart to make it touch would be authoring a placement rather than measuring one."
       },
       "shape": {
         "placed": {
-          "transverse_width_mm": 140.1,
-          "anteroposterior_depth_mm": 113.0,
-          "superoinferior_height_mm": 124.2,
-          "depth_over_width": 0.807
+          "transverse_width_mm": 138.9,
+          "anteroposterior_depth_mm": 113.7,
+          "superoinferior_height_mm": 125.3,
+          "depth_over_width": 0.819
         },
         "native_control": {
-          "transverse_width_mm": 140.1,
-          "anteroposterior_depth_mm": 128.8,
-          "superoinferior_height_mm": 126.7,
+          "transverse_width_mm": 138.9,
+          "anteroposterior_depth_mm": 127.7,
+          "superoinferior_height_mm": 125.6,
           "depth_over_width": 0.919
         },
         "why_it_matters": "At equal transverse width the placed heart is about a tenth SHALLOWER front-to-back than the heart this thorax was built around. A chest scaled down far enough to close the sternal gap drives the cardiothoracic ratio well past 0.50 and then pushes the heart out through the left ribs, so no uniform scale of either body buys a normal ratio AND anatomical contact. Scaling the HEART instead changes nothing here: the relative fit depends only on the ratio of the two scales, so heart scale buys absolute composite size and no more. The specimen is perfusion-fixed at end-diastole and carries no pericardium or mediastinum to hold its in-situ shape."
@@ -1176,12 +1176,12 @@
     }
   },
   "rigid_validation": {
-    "determinant": 1.0000000000000013,
-    "orthonormality_error": 1.1102230246251565e-15,
+    "determinant": 0.9999999999999983,
+    "orthonormality_error": 1.4432899320127035e-15,
     "column_norms": [
-      1.0000000000000007,
-      1.0000000000000004,
-      1.0000000000000002
+      0.9999999999999992,
+      0.9999999999999992,
+      0.9999999999999999
     ],
     "scale": 1.0,
     "reflection": false,
@@ -1195,46 +1195,46 @@
       "right ventricle is anterior to the left ventricle": true
     },
     "apex_minus_base_mm": [
-      81.56048452967893,
-      -54.857952520522105,
-      -56.62907984959293
+      80.46013821511559,
+      -54.97955447567789,
+      -55.64595547742306
     ],
     "lv_centroid_body_mm": [
-      52.34180794901723,
-      -150.62415162644234,
-      1471.7199498274465
+      52.500688346646726,
+      -149.40653641971448,
+      1458.46590807463
     ],
     "rv_centroid_body_mm": [
-      19.97204373237764,
-      -176.9553192714473,
-      1481.2661487296991
+      19.74627854116211,
+      -173.78729983186008,
+      1468.3005265122395
     ]
   },
   "composite_validation": {
     "method": "Cardiothoracic ratio uses the pleural span at the heart's own height as the internal thoracic diameter, which is the radiographic denominator. The diaphragm test grids the dome in 6 mm transverse cells and asks whether heart geometry sits below it. Both are measured for the placed heart AND for BodyParts3D's own heart in the same chest, because the native pair is the control.",
     "placed_heart": {
       "what": "the registered pack heart",
-      "transverse_cardiac_width_mm": 140.13,
-      "internal_thoracic_width_mm": 285.33,
+      "transverse_cardiac_width_mm": 138.89,
+      "internal_thoracic_width_mm": 282.82,
       "cardiothoracic_ratio": 0.4911,
-      "percent_left_of_midline": 74.36,
-      "right_border_mm_from_midline": -44.97,
-      "left_border_mm_from_midline": 95.15,
+      "percent_left_of_midline": 76.13,
+      "right_border_mm_from_midline": -45.75,
+      "left_border_mm_from_midline": 93.14,
       "vertices_below_diaphragm_dome": 0,
-      "vertices_total": 2988093,
+      "vertices_total": 868220,
       "worst_below_diaphragm_mm": 0.0
     },
     "native_control": {
       "what": "BodyParts3D's own heart, its native pair",
-      "transverse_cardiac_width_mm": 140.13,
-      "internal_thoracic_width_mm": 285.33,
+      "transverse_cardiac_width_mm": 138.89,
+      "internal_thoracic_width_mm": 282.82,
       "cardiothoracic_ratio": 0.4911,
       "percent_left_of_midline": 68.84,
-      "right_border_mm_from_midline": -43.97,
-      "left_border_mm_from_midline": 96.16,
-      "vertices_below_diaphragm_dome": 436,
+      "right_border_mm_from_midline": -43.58,
+      "left_border_mm_from_midline": 95.31,
+      "vertices_below_diaphragm_dome": 440,
       "vertices_total": 59953,
-      "worst_below_diaphragm_mm": 4.31
+      "worst_below_diaphragm_mm": 4.14
     },
     "vertices_posterior_to_spine": 0,
     "normal_cardiothoracic_ratio": "< 0.50",

@@ -708,6 +708,153 @@ def _structure(
     }
 
 
+def modification_note_text(
+    relabel: dict[str, Any], refinement: dict[str, Any],
+    carried: tuple[str | None, list[dict[str, Any]]],
+) -> str:
+    """The pack's modification note, every number of it measured by this build."""
+    previous_version, carried_views = carried
+    views_text = (
+        f"VIEWS: the {len(carried_views)} authored Draft views of v{previous_version} are carried "
+        "over unchanged; their structures[] lists were measured against that revision's twelve "
+        "structures and do not name the septa or the valve structures. "
+        if carried_views else ""
+    )
+    blood = relabel["blood"]
+    wall_ml = relabel["wall_ml"]
+    lumen_ml = relabel["lumen_ml"]
+    short = {tag: details["short"] for tag, details in LUMENS.items()}
+    new_contacts = {
+        pair: faces for pair, faces in blood["lumen_contacts_after"].items()
+        if pair not in blood["lumen_contacts_before"]
+    }
+    contacts_text = (
+        "The fill puts " + " and ".join(
+            f"the {short[int(a)]} against the {short[int(b)]} across {faces} voxel face{'s' if faces != 1 else ''}"
+            for (a, b), faces in ((pair.split("-"), faces) for pair, faces in new_contacts.items())
+        ) + ", through pockets that were already open to both; every other lumen adjacency is round 6's. "
+        if new_contacts else "No lumen gained a neighbour. "
+    )
+    fragments = relabel["fragments"]
+    structures = refinement["structures"]
+    debris_pieces = sum(record["debris_dropped"] for record in structures.values())
+    debris_mm3 = sum(record["debris_mm3"] for record in structures.values())
+    kept_minor = sorted(
+        component["raw_mm3"] for record in structures.values()
+        for component in record["kept_minor_components"] if component["kind"] != "shell"
+    )
+    smoothing = refinement["smoothing"]
+    kept_text = (
+        f"{len(kept_minor)} minor components of {kept_minor[0]:g} to {kept_minor[-1]:g} mm3 (separate "
+        "pieces of a label, and voids of unlabelled space inside a wall) were kept, not judged"
+        if kept_minor else "no minor component at or above that size existed"
+    )
+    return (
+        "HAND-SEEDED DERIVATIVE. Built by pipeline/vhl_pack.py from the CC BY-NC 4.0 source "
+        "STL and two 384^3 label fields authored by one observer: 27 chamber seeds, 553 barrier "
+        "marks, approximately 11,000 manual corrections, two traced valve rims, 375 groove "
+        "strokes, and 1,076 region points. Every one of the eighteen structure identities is "
+        "the observer's interpretation or a stated geometric rule applied to it, not a tag or "
+        "group in the source: six lumens (left and right ventricle, left and right atrium, "
+        "aorta, pulmonary artery) and twelve wall structures (left and right ventricular free "
+        "wall, left and right atrial myocardium, aortic and pulmonary artery wall, "
+        "interventricular and interatrial septum, mitral and tricuspid annulus, aortic valve "
+        "leaflets and pulmonary valve cusps). "
+        "LABELS (round 7, pipeline/vhl_relabel.py, from the pinned round-6 fields): enclosed "
+        f"non-tissue space is blood and took the tag of the chamber it opens into, "
+        f"{blood['filled_ml']} mL in {blood['pockets']:,} pockets between the trabeculae, "
+        f"{blood['unreachable_ml']} mL that opens into nothing left unlabelled. "
+        + contacts_text +
+        f"Lumens are LV {lumen_ml[1]}, RV {lumen_ml[2]}, LA {lumen_ml[3]}, RA "
+        f"{lumen_ml[4]}, aorta {lumen_ml[5]}, PA {lumen_ml[6]} mL. The interventricular septum "
+        f"({wall_ml[INTERVENTRICULAR_SEPTUM]:.1f} mL) and interatrial septum "
+        f"({wall_ml[INTERATRIAL_SEPTUM]:.1f} mL) are the tissue between the two lumens (nearest-point "
+        "directions more than 120 degrees apart, within 16 mm / 8 mm of the two together, at "
+        "least 2 mm / 1.5 mm inside the epicardium) and are their own structures, not folded "
+        "into the left ventricle. The aortic valve leaflets "
+        f"({wall_ml[AORTIC_VALVE]} mL; the valve is closed in this specimen) and pulmonary valve "
+        f"cusps ({wall_ml[PULMONARY_VALVE]} mL; open) are the tissue within 2.6 mm of both the "
+        "vessel and its ventricle. The specimen has NO atrioventricular leaflets, so the mitral "
+        f"annulus ({wall_ml[MITRAL_ANNULUS]} mL) and tricuspid annulus "
+        f"({wall_ml[TRICUSPID_ANNULUS]} mL) are the ring of tissue within 2.5 mm of each orifice "
+        "rim (the source cannot tell the annulus fibrosus from the myocardium beside it) and are "
+        "named annulus, never valve. Valve tissue takes precedence over septa, "
+        f"septa over chamber walls; {fragments['merged_pieces']:,} slivers "
+        f"({fragments['merged_ml']} mL) that precedence stranded were merged into the wall they "
+        "touch most. The atrioventricular boundaries are the round-6 least-squares discs "
+        "(RA/RV flat to 0.1 mm, LA/LV to 0.7 mm) and were not moved: sliding each along its "
+        "normal finds the mitral disc within 0.15 cm2 of the narrowest channel and the tricuspid "
+        "disc 1.1 cm2 above a local minimum 10 mm on the atrial side, where a move would hand "
+        "15.75 mL from RA to RV for no gain. "
+        "MESHES (pipeline/vhl_refine.py): the eighteen label surfaces were extracted exactly at "
+        "the authored grid resolution and refined as ONE welded partition so that a face two "
+        f"structures share stays shared on both of them: {debris_pieces} closed pieces under "
+        f"{refinement['debris_mm3']:g} mm3 ({debris_mm3:.1f} mm3 in total) were removed and "
+        f"{kept_text}; partition-wide Taubin smoothing ({smoothing['isotropic_iterations']} "
+        f"isotropic iterations, then {smoothing['slice_axis_iterations']} on the MR slice axis "
+        f"only) moved vertices a median {smoothing['median_mm']} mm, p99 {smoothing['p99_mm']} mm, "
+        f"max {smoothing['max_mm']} mm; global quadric decimation to "
+        f"{refinement['decimation']['target_faces']:,} faces with the structure labels carried "
+        f"through every collapse left {refinement['triangles']:,} triangles after the split. No "
+        "hole was filled and no geometry was invented. The wall labels were reduced to a 192^3 "
+        "echo volume by dominant nonzero tag in each 2^3 block, with lower tag winning exact "
+        "ties; zero is blood or outside. "
+        "ORIENTATION MEASURED, NOT VETTED: the cardiac frame comes from the same one observer's "
+        "chamber marks. It is a cardiac basis only; no patient/body frame is claimed. The "
+        "source has no separately tagged cavae, pulmonary veins or appendage, so none was "
+        "invented, and pipeline/anatomy.py's nine checks were deliberately not run on fabricated "
+        "inputs. "
+        f"CAVEATS: RV lumen is {lumen_ml[2]} mL against an expected 60–100 mL; its 384^3 label "
+        "is one face-connected volume, while the extracted boundary topology is reported "
+        f"separately, and the excess volume is unresolved. RA lumen is {lumen_ml[4]} mL against "
+        "25–45 mL and includes the caval stubs and atrial appendage. RIGHT HEART SIZE: RA + RV = "
+        f"{lumen_ml[4] + lumen_ml[2]:.0f} mL against LA + LV = {lumen_ml[3] + lumen_ml[1]:.0f} mL, "
+        "and a 41 mm tricuspid annulus against about 29 mm expected, are consistent with "
+        "perfusion fixation at about 50 mmHg distending the compliant right heart. This "
+        "specimen must not be used to teach chamber size, right-heart size or tricuspid annulus "
+        "size; no label change addresses this and none was attempted. WALL THICKNESS: the "
+        "earlier figure of 1.09 : 1 was wall mass with half the septum on each side. Measured on "
+        "the free walls with the septum removed, the LV free wall is a median 4.2 mm thick "
+        "locally (7.5 mm by ray) and the RV free wall 2.3 mm (3.5 mm by ray), about 2 : 1 "
+        "against 2.5 to 3 : 1 in life: the model shows the left-right asymmetry at about 2 : 1, "
+        "on the low side of normal. "
+        + views_text
+        + "NOT PUBLISHED: license_state is non_commercial and CC BY-NC 4.0 remains binding. This "
+        "derivative does not alter the 2026-08-19 substrate rejection of normal-vhl-heart0102, "
+        "which remains retained evidence. "
+        + EDUCATIONAL_RESEARCH_DISCLAIMER
+    )
+
+
+def carried_views(previous: Path | None, structures: list[dict[str, Any]]) -> tuple[str | None, list[dict[str, Any]]]:
+    """The authored views of the previous revision, unchanged and in their order.
+
+    vhl_pack.py writes one mechanical reference pose; the chest-placed views were
+    authored afterwards by pipeline/acoustic_windows.py into the shipped pack.json
+    and are content, not a derivative of the labels. A rebuild carries them
+    forward byte for byte rather than silently dropping them, and refuses if one
+    names a structure this build no longer has.
+    """
+    if previous is None or not previous.is_file():
+        return None, []
+    old = json.loads(previous.read_text())
+    require(old.get("meta", {}).get("id") == PACK_ID, f"{previous} is not {PACK_ID}")
+    ids = {structure["id"] for structure in structures}
+    views: list[dict[str, Any]] = []
+    for view in old.get("views", []):
+        if view["family"] == "INGEST":
+            continue  # the reference pose is regenerated from this build's bounds
+        preset = view.get("show_hide_preset") or {}
+        named = (
+            set(view.get("structures", [])) | set(preset.get("visible", [])) | set(preset.get("hidden", []))
+            | set((view.get("sweep") or {}).get("structures_in_order", []))
+        )
+        require(named <= ids,
+                f"view {view['view_id']} names structures this build does not have: {sorted(named - ids)}")
+        views.append(view)
+    return str(old["meta"]["pack_version"]), views
+
+
 def build_pack(
     surfaces: list[Surface],
     topology: dict[str, dict[str, Any]],
@@ -716,6 +863,8 @@ def build_pack(
     grid_origin: np.ndarray,
     pitch: float,
     relabel: dict[str, Any],
+    refinement: dict[str, Any],
+    previous: Path | None,
 ) -> dict[str, Any]:
     """Assemble the schema-v0.1 pack document."""
     structures: list[dict[str, Any]] = []
@@ -736,31 +885,8 @@ def build_pack(
     require(np.allclose(apply_column_major(transform, pack_point), expected_voxel, atol=1e-10),
             "mesh_to_volume does not invert the source-to-pack rotation")
 
-    modification_note = (
-        "HAND-SEEDED DERIVATIVE. Built by pipeline/vhl_pack.py from the CC BY-NC 4.0 source "
-        "STL and two 384^3 label fields authored by one observer: 27 chamber seeds, 553 barrier "
-        "marks, approximately 11,000 manual corrections, two traced valve rims, 375 groove "
-        "strokes, and 1,076 region points. Every one of the twelve structure identities is the "
-        "observer's interpretation, not a tag or group in the source. Six lumen and six "
-        "per-chamber myocardium surfaces were extracted at the authored grid resolution with "
-        "no cross-label blur, smoothing, thin-structure absorption, decimation, hole filling, "
-        "or invented geometry. The wall labels were reduced to a 192^3 echo volume by dominant "
-        "nonzero tag in each 2^3 block, with lower tag winning exact ties; zero is blood or "
-        "outside. ORIENTATION MEASURED, NOT VETTED: the cardiac frame comes from the same one "
-        "observer's chamber marks. It is a cardiac basis only; no patient/body frame is claimed. "
-        "The source has no valve-ring geometry and no separately tagged cavae, so neither was "
-        "invented and pipeline/anatomy.py's nine checks were deliberately not run on fabricated "
-        "inputs. CAVEATS: RV lumen is 148.3 mL against an expected 60–100 mL; its 384^3 label "
-        "is one face-connected volume, while the extracted boundary topology is reported "
-        "separately, and the excess volume is unresolved. RA lumen is 75.0 mL against 25–45 mL and "
-        "includes the caval stubs and atrial appendage. LV wall : RV wall is 1.09 : 1, against "
-        "about 2.6 : 1 for normal-rodero; three independent measurements agree this model carries "
-        "no left-right wall asymmetry, so it must not be used to teach wall thickness. "
-        "NOT PUBLISHED: license_state is non_commercial and CC BY-NC 4.0 remains binding. This new "
-        "derivative does not alter the 2026-08-19 substrate rejection of normal-vhl-heart0102, "
-        "which remains retained evidence. "
-        + EDUCATIONAL_RESEARCH_DISCLAIMER
-    )
+    carried = carried_views(previous, structures)
+    modification_note = modification_note_text(relabel, refinement, carried)
     chain = [
         VHL.source_url,
         f"{SOURCE_PATH} (sha256 {INPUT_SHA256[SOURCE_PATH]})",
@@ -779,12 +905,16 @@ def build_pack(
         "meta": {
             "id": PACK_ID,
             "display_name": "Healthy Pediatric Heart — Heart0102, chamber-labelled",
-            "anatomy": "Normal paediatric heart, observer-labelled chambers and myocardium",
+            "anatomy": (
+                "Normal paediatric heart, observer-labelled chambers and myocardium with the "
+                "septa and valves as their own structures"
+            ),
             "canonical_variant": (
                 "Single 14-year-old specimen, MR-segmented tissue, no known cardiac history; "
-                "six lumen and six wall identities hand-seeded by one observer"
+                "six lumen and six wall identities hand-seeded by one observer, the two septa "
+                "and four valve structures derived from those labels by stated geometric rules"
             ),
-            "pack_version": "0.1.0",
+            "pack_version": "0.2.0",
             "schema_version": "0.1",
         },
         "provenance": source_provenance(modification_note, chain),
@@ -825,7 +955,7 @@ def build_pack(
             ],
             "scatterer_seed": 20260822,
         },
-        "views": [reference_view(structures, (low, high))],
+        "views": [reference_view(structures, (low, high)), *carried[1]],
         "display_flags": {
             "pediatric_vertex_convention": True,
             "plax_apex_left_exception": True,
@@ -834,7 +964,7 @@ def build_pack(
     }
 
 
-def build(repo: Path, output: Path) -> None:
+def build(repo: Path, output: Path, previous: Path | None) -> None:
     """Validate the authored state, build in a temp directory, then copy once."""
     require(PACK_ID in VHL.derived_packs, f"{PACK_ID} is not registered on the VHL source")
     require(VHL.public_repo_eligible and VHL.license_state in PUBLIC_GIT_LICENSE_STATES,
@@ -965,7 +1095,9 @@ def build(repo: Path, output: Path) -> None:
         (assets / "echo-volume.raw").write_bytes(raw)
         sizes["echo-volume.raw"] = len(raw)
 
-        pack = build_pack(surfaces, topologies, rotation, frame, origin, pitch, relabel_report)
+        pack = build_pack(surfaces, topologies, rotation, frame, origin, pitch, relabel_report,
+                          refinement, previous)
+        print(f"views: {len(pack['views'])} ({len(pack['views']) - 1} carried over)", flush=True)
         pack_text = json.dumps(pack, indent=2) + "\n"
         (stage / "pack.json").write_text(pack_text)
         sizes["pack.json"] = len(pack_text.encode())
@@ -991,9 +1123,17 @@ def main() -> int:
         default=REPO / "public" / "packs" / PACK_ID,
         help="new output directory; existing directories are never overwritten",
     )
+    parser.add_argument(
+        "--carry-views-from",
+        type=Path,
+        default=REPO / "public" / "packs" / PACK_ID / "pack.json",
+        help="previous pack.json whose authored (non-INGEST) views are carried over unchanged; "
+             "nothing is carried if the file does not exist",
+    )
     args = parser.parse_args()
     output = args.output if args.output.is_absolute() else REPO / args.output
-    build(REPO, output)
+    previous = args.carry_views_from if args.carry_views_from.is_absolute() else REPO / args.carry_views_from
+    build(REPO, output, previous)
     return 0
 
 

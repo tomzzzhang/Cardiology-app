@@ -99,21 +99,47 @@ class MetadataPolicyTests(unittest.TestCase):
         self.assertEqual(provenance["license"], "CC-BY-NC-4.0")
         self.assertEqual(provenance["license_state"], "non_commercial")
         self.assertIn("HAND-SEEDED DERIVATIVE", self.pack_note)
-        self.assertIn("Every one of the twelve structure identities", self.pack_note)
+        self.assertIn("Every one of the eighteen structure identities", self.pack_note)
         structures = self.pack["meshes"]["structures"]
-        self.assertEqual(len(structures), 12)
+        self.assertEqual(len(structures), 18)
+        self.assertEqual(
+            [structure["id"] for structure in structures],
+            [details["slug"] for details in subject.LUMENS.values()]
+            + [details["slug"] for details in subject.WALLS.values()],
+        )
         self.assertTrue(all(
             structure["blood_pool_decision"]["basis"] == "authored"
             for structure in structures
         ))
 
-    def test_three_anatomy_caveats_remain_explicit(self) -> None:
-        self.assertIn("RV lumen is 148.3 mL against an expected 60–100 mL", self.pack_note)
+    def test_the_anatomy_caveats_remain_explicit(self) -> None:
+        self.assertIn("RV lumen is 158.0 mL against an expected 60–100 mL", self.pack_note)
         self.assertIn("the excess volume is unresolved", self.pack_note)
-        self.assertIn("RA lumen is 75.0 mL against 25–45 mL", self.pack_note)
+        self.assertIn("RA lumen is 77.0 mL against 25–45 mL", self.pack_note)
         self.assertIn("includes the caval stubs and atrial appendage", self.pack_note)
-        self.assertIn("LV wall : RV wall is 1.09 : 1", self.pack_note)
-        self.assertIn("must not be used to teach wall thickness", self.pack_note)
+        self.assertIn("perfusion fixation at about 50 mmHg", self.pack_note)
+        self.assertIn(
+            "must not be used to teach chamber size, right-heart size or tricuspid annulus size",
+            self.pack_note,
+        )
+        self.assertIn("the model shows the left-right asymmetry at about 2 : 1", self.pack_note)
+        self.assertNotIn("must not be used to teach wall thickness", self.pack_note)
+        self.assertIn("named annulus, never valve", self.pack_note)
+
+    def test_the_round_seven_structures_carry_their_rule_and_volume(self) -> None:
+        by_id = {structure["id"]: structure for structure in self.pack["meshes"]["structures"]}
+        for slug in ("interventricular-septum", "interatrial-septum", "mitral-annulus",
+                     "tricuspid-annulus", "aortic-valve-leaflets", "pulmonary-valve-cusps"):
+            evidence = by_id[slug]["blood_pool_decision"]["evidence"]
+            self.assertIn("pipeline/vhl_relabel.py", evidence)
+            self.assertRegex(evidence, r"\d+(\.\d+)? mL\.$")
+            self.assertFalse(by_id[slug]["blood_pool"])
+        for label in ("mitral-annulus", "tricuspid-annulus"):
+            self.assertNotIn("valve", by_id[label]["display_label"].lower())
+        labels = {entry["id"]: entry["structure"] for entry in self.pack["echo_volume"]["labels"]}
+        self.assertEqual(labels, {tag: details["slug"] for tag, details in subject.WALLS.items()})
+        self.assertEqual(self.pack["meta"]["pack_version"], "0.2.0")
+        self.assertEqual(len(self.pack["views"]), 11)
 
 
 if __name__ == "__main__":

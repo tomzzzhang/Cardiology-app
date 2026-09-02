@@ -254,7 +254,7 @@ export const PACK_CATALOGUE: readonly CatalogueEntry[] = [
     kind: 'echo',
     licenseState: 'non_commercial',
     moving: false,
-    summary: 'Hand-labelled derivative. Six lumen and six chamber myocardium structures.',
+    summary: 'Hand-labelled derivative. Six lumens, six chamber walls, two septa, four valve structures.',
   },
   {
     id: 'tof-cobivecox-chd0017001',

@@ -101,7 +101,9 @@ validating the input and output boundary. See `evidence/view-candidates/README.m
 | `anatomy.py` | Valve identification by face adjacency, and the cardiac frame derived from it. |
 | `substrate.py` | The substrate probe: geometry type, wall thickness, interior surfaces. |
 | `ingest.py` | The pipeline, and its CLI. |
-| `vhl_pack.py` | Exact recipe for the one-observer Heart0102 derivative: pinned 384^3 labels to 12 unsmoothed meshes and a 192^3 wall-labelled echo volume. |
+| `vhl_pack.py` | Exact recipe for the one-observer Heart0102 derivative: pinned 384^3 labels, through `vhl_relabel.py` (round 7: enclosed blood filled, septa and valves as their own structures) and `vhl_refine.py` (one welded partition, debris removed, Taubin-smoothed, decimated with labels carried), to eighteen meshes and a 192^3 wall-labelled echo volume; the previous revision's authored views are carried over. |
+| `vhl_relabel.py` | The round-7 labelling rules, deterministic and stated, with a `--compare` for two derivations. |
+| `vhl_refine.py` | The partition refinement: weld, debris, smoothing, labelled decimation, split; kept minor components recorded raw and as shipped. |
 | `acoustic_windows.py` | Probe poses placed on a registered chest wall, through a window measured open against ribs, costal cartilages, sternum, clavicles and lungs. Tries a ladder of real probe heads when the default adult array cannot place a view, and records which head, which sector and which orientation worked. Writes poses into a pack and a survey — failures included — under `evidence/acoustic-windows/`. |
 | `name_rodero_inlets.py` | One-purpose migration: names `normal-rodero`'s fourteen tagged regions from the source's own element label list, verifying each against the shipped mesh first and refusing rather than writing a name the geometry disagrees with. |
 | `view_candidates.py` | Deterministic first-generation, revision-bound Rodero coordinate evidence; never pack content. |

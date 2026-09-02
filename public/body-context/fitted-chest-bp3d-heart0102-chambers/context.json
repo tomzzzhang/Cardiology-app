@@ -4,9 +4,9 @@
   "display_name": "Fitted reference chest \u2014 BodyParts3D scaled to this heart",
   "pack_binding": {
     "pack_id": "normal-vhl-heart0102-chambers",
-    "pack_version": "0.1.2",
+    "pack_version": "0.2.0",
     "pack_schema_version": "0.1",
-    "pack_json_sha256": "ab0ac2793b31a2cb193a11f24359f6e3569b9ca968ddde4b1a1fad6c65a82041"
+    "pack_json_sha256": "a59841d470a7d5c0e0cc3cf2f5eab5a7c1db8dc8beacfacbc5577e12f46a47ab"
   },
   "body_frame": {
     "patient_left": [
@@ -30,20 +30,20 @@
   },
   "model_to_body": {
     "rotation_row_major": [
-      0.932280998085,
-      -0.128020513222,
-      0.338323645056,
-      0.339448366916,
-      0.632825897871,
-      -0.695921108447,
-      -0.125007786988,
-      0.763637434375,
-      0.633427913826
+      0.937728466974,
+      -0.105678836825,
+      0.330903771017,
+      0.320998372451,
+      0.627697200015,
+      -0.709194098944,
+      -0.132760563082,
+      0.771251067124,
+      0.622532267717
     ],
     "translation_mm": [
-      25.820099364,
-      -136.53796231,
-      1478.40516768
+      24.691727484,
+      -133.091755751,
+      1466.887907753
     ],
     "scale": 1
   },
@@ -52,8 +52,8 @@
     "jig": "BodyParts3D 4.0 heart, uniformly scaled with its own thorax, used only to measure where and how a heart sits in this body. It is never displayed; the displayed heart is the bound pack.",
     "scheme": "chamber_centroids_and_apex_direction",
     "landmark_definitions": {
-      "left_ventricle/right_ventricle/left_atrium/right_atrium": "target: vertex centroid of every element the source lists under the chamber-cavity concept (FMA9466/9291/9465/11359), in the uniformly scaled body. source: vertex centroid of the pack's own lumen node (lv-lumen/rv-lumen/la-lumen/ra-lumen) in the shipped glTF. Chamber cavities rather than valve rings because this pack HAS no valve-ring geometry: its source carries none and its provenance records that none was invented.",
-      "apex_direction": "each heart's own base-to-apex unit vector taken out to a shared 108.335032 mm. Constrains long-axis DIRECTION without asserting the two hearts are the same length. Base on both sides is the midpoint of the two atrial cavity centroids, which is the basal reference the pack's own measured cardiac frame uses. Apex on both sides is the mean of the most apical percentile of the left ventricular cavity along that cavity's own principal axis."
+      "left_ventricle/right_ventricle/left_atrium/right_atrium": "target: vertex centroid of every element the source lists under the chamber-cavity concept (FMA9466/9291/9465/11359), in the uniformly scaled body. source: vertex centroid of the pack's own lumen node (lv-lumen/rv-lumen/la-lumen/ra-lumen) in the shipped glTF. Chamber cavities rather than valve rings because this pack carries no valve-ring landmarks: its source has no valve-ring geometry, the annuli and valve tissue it names since v0.2.0 are tissue selected by rule rather than the fibrous-skeleton ring centres normal-rodero publishes, and none was invented.",
+      "apex_direction": "each heart's own base-to-apex unit vector taken out to a shared 107.381274 mm. Constrains long-axis DIRECTION without asserting the two hearts are the same length. Base on both sides is the midpoint of the two atrial cavity centroids, which is the basal reference the pack's own measured cardiac frame uses. Apex on both sides is the mean of the most apical percentile of the left ventricular cavity along that cavity's own principal axis."
     },
     "weights": {
       "left_ventricle": 1.0,
@@ -62,45 +62,45 @@
       "right_atrium": 1.0,
       "apex_direction": 1.0
     },
-    "rms_residual_mm": 9.219547260685891,
-    "max_residual_mm": 11.915196019866265,
+    "rms_residual_mm": 10.240768131278259,
+    "max_residual_mm": 14.884545419426372,
     "per_landmark_residual_mm": {
-      "left_ventricle": 11.208244238033044,
-      "right_ventricle": 6.5125540559593995,
-      "left_atrium": 7.316961602742517,
-      "right_atrium": 11.915196019866265,
-      "apex_direction": 7.839154032232314
+      "left_ventricle": 14.884545419426372,
+      "right_ventricle": 7.101484173086532,
+      "left_atrium": 6.036973580238807,
+      "right_atrium": 12.031439544940417,
+      "apex_direction": 8.437138274166166
     },
-    "long_axis_disagreement_deg": 3.5083687175253764,
-    "apex_separation_mm": 6.909044547093253,
-    "irreducible_length_difference_mm": 5.1037633989054,
-    "apex_separation_attributable_to_fit_mm": 1.805281148187853,
-    "landmark_caveat": "Chamber-cavity centroids are a CRUDER correspondence than the valve centres adult-reference-chest-bp3d fits on, and the residuals are correspondingly larger. A cavity centroid moves with how full the cavity is, and this pack's right ventricular lumen is 148.3 mL against an expected 60-100 mL and remains unresolved, so part of the residual is a labelling question rather than a registration one.",
+    "long_axis_disagreement_deg": 3.3503466711383108,
+    "apex_separation_mm": 6.105912529309788,
+    "irreducible_length_difference_mm": 4.837519617757906,
+    "apex_separation_attributable_to_fit_mm": 1.2683929115518824,
+    "landmark_caveat": "Chamber-cavity centroids are a CRUDER correspondence than the valve centres adult-reference-chest-bp3d fits on, and the residuals are correspondingly larger. A cavity centroid moves with how full the cavity is, and this pack's right ventricular lumen is 158.0 mL against an expected 60-100 mL, which the pack attributes to perfusion fixation distending the compliant right heart, so part of the residual is a specimen question rather than a registration one.",
     "chest_scaling": {
       "what_was_scaled": "THE CHEST, not the heart. The BodyParts3D source is uniformly scaled about the body-frame origin before the thoracic geometry is extracted, so the millimetres written into chest.bin are already the fitted ones.",
       "why_not_in_model_to_body": "model_to_body maps the HEART into the body and stays rigid at scale exactly 1; body-context/v0 pins it to literal 1 and rigidProblem() refuses a scale, a shear and a reflection. A scale there would silently resize the anatomy the learner is reading. Baking the fit into the chest asset keeps the one thing that must not be resized unresized.",
-      "uniform_scale_factor": 1.211184,
+      "uniform_scale_factor": 1.200521,
       "uniform_not_per_axis": "One factor on all three axes. Per-axis factors would invent proportions no measurement in this repository supports: the source is one man's thorax and there is no second body here to say how a chest that is deeper is also wide. The uniform fit clears the ribs, the sternum and the spine with positive margin on every heart point, so no per-axis fit was needed or considered.",
       "rule": "Scale uniformly until the bound pack's heart occupies the same fraction of the thorax that BodyParts3D's own heart occupies in its own thorax, measuring the cardiothoracic ratio exactly as the existing composite measures it.",
       "ratio_method": "Transverse cardiac width is the heart's own extent along body +X. The denominator is the pleural span \u2014 left lung maximum +X minus right lung minimum +X \u2014 taken in the z band the heart itself occupies. Identical to the method composite_validation reports. It is a PROXY for the radiographic internal thoracic diameter, which is defined as the inner rib margin at the level of the dome of the right hemidiaphragm rather than the pleural span at the heart's own height; measured both ways on the native pair the two agree closely, and by how much is measured into the evidence file rather than assumed.",
       "target_cardiothoracic_ratio": 0.4911,
       "achieved_cardiothoracic_ratio": 0.4911,
-      "transverse_cardiac_width_mm": 140.13,
-      "internal_thoracic_width_mm": 285.33,
-      "cardiothoracic_ratio_at_native_chest_size": 0.5975,
-      "scaled_whole_body_skin_height_mm": 2082.0,
-      "direction_of_the_fit": "The factor is greater than 1: the chest was made LARGER, by 21.1 percent. Two independent reasons, and neither is the pack's interior labelling. This specimen's outer transverse width is 140.1 mm, wide for its age and consistent with a heart perfusion-fixed at end-diastole; and BodyParts3D's own heart is undersized for its own body, with a 65.9 mm base-to-apex left ventricle in a source whose publisher admits artist adjustment. The fitted thorax is therefore bigger than the adult source it came from, not smaller.",
+      "transverse_cardiac_width_mm": 138.89,
+      "internal_thoracic_width_mm": 282.82,
+      "cardiothoracic_ratio_at_native_chest_size": 0.5918,
+      "scaled_whole_body_skin_height_mm": 2063.7,
+      "direction_of_the_fit": "The factor is greater than 1: the chest was made LARGER, by 20.1 percent. Two independent reasons, and neither is the pack's interior labelling. This specimen's outer transverse width is 140.1 mm, wide for its age and consistent with a heart perfusion-fixed at end-diastole; and BodyParts3D's own heart is undersized for its own body, with a 65.9 mm base-to-apex left ventricle in a source whose publisher admits artist adjustment. The fitted thorax is therefore bigger than the adult source it came from, not smaller.",
       "scaling_the_heart_instead": "Considered and not done, and the reason is arithmetic rather than policy. The composite's relative geometry depends only on the RATIO of the two scales, so moving the factor from the chest to the heart leaves the cardiothoracic ratio, the orientation, the clearances and the contact gaps pixel-for-pixel identical and buys exactly one thing: the absolute size of the pair. It cannot improve the fit. It also is not free \u2014 `frameToBody` carries every probe pose's depth and focus in millimetres through the model-to-body transform UNCHANGED, which is correct only at unit scale, so a scaled heart would show one size on screen and another in the echo's own depth scale. That is why body-context/v0 pins the scale to literal 1.",
       "owner_decision_date": "2026-08-22",
       "owner_decision": "Reuse BodyParts3D 4.0 rather than sourcing a new body; scale the chest to fit THIS HEART rather than to an age; keep both contexts, one per pack, with adult-reference-chest-bp3d unchanged and still bound to normal-rodero."
     },
     "rigid_validation": {
-      "determinant": 1.0000000000000013,
-      "orthonormality_error": 1.1102230246251565e-15,
+      "determinant": 0.9999999999999983,
+      "orthonormality_error": 1.4432899320127035e-15,
       "column_norms": [
-        1.0000000000000007,
-        1.0000000000000004,
-        1.0000000000000002
+        0.9999999999999992,
+        0.9999999999999992,
+        0.9999999999999999
       ],
       "scale": 1.0,
       "reflection": false,
@@ -115,66 +115,66 @@
     "heart_inside_the_rib_cage": {
       "spine": {
         "direction": "heart anterior to the spine's anterior surface",
-        "heart_points_facing_it": 2988093,
-        "heart_points_total": 2988093,
-        "min_clearance_mm": 14.329,
-        "median_clearance_mm": 76.157,
+        "heart_points_facing_it": 868220,
+        "heart_points_total": 868220,
+        "min_clearance_mm": 11.029,
+        "median_clearance_mm": 76.855,
         "violations": 0
       },
       "sternum": {
         "direction": "heart posterior to the sternum's posterior surface",
-        "heart_points_facing_it": 1284651,
-        "heart_points_total": 2988093,
-        "min_clearance_mm": 14.589,
-        "median_clearance_mm": 71.599,
+        "heart_points_facing_it": 335228,
+        "heart_points_total": 868220,
+        "min_clearance_mm": 15.0,
+        "median_clearance_mm": 74.979,
         "violations": 0
       },
       "ribs_left": {
         "direction": "heart medial to the left rib cage",
-        "heart_points_facing_it": 2141956,
-        "heart_points_total": 2988093,
-        "min_clearance_mm": 32.16,
-        "median_clearance_mm": 112.479,
+        "heart_points_facing_it": 648921,
+        "heart_points_total": 868220,
+        "min_clearance_mm": 32.391,
+        "median_clearance_mm": 107.905,
         "violations": 0
       },
       "ribs_right": {
         "direction": "heart medial to the right rib cage",
-        "heart_points_facing_it": 2165143,
-        "heart_points_total": 2988093,
-        "min_clearance_mm": 77.139,
-        "median_clearance_mm": 160.389,
+        "heart_points_facing_it": 652674,
+        "heart_points_total": 868220,
+        "min_clearance_mm": 74.931,
+        "median_clearance_mm": 165.985,
         "violations": 0
       }
     },
     "placement_verification": {
       "chamber_topology_margins_mm": {
         "placed": {
-          "right atrium is right of the left atrium": 36.6,
-          "right ventricle is right of the left ventricle": 28.1,
-          "right ventricle is anterior to the left ventricle": 25.4,
-          "left atrium is posterior to the right atrium": 23.3,
-          "atria are superior to the ventricles": 25.4,
-          "left ventricle is left of the right atrium": 68.0
+          "right atrium is right of the left atrium": 38.6,
+          "right ventricle is right of the left ventricle": 30.2,
+          "right ventricle is anterior to the left ventricle": 25.3,
+          "left atrium is posterior to the right atrium": 26.0,
+          "atria are superior to the ventricles": 26.8,
+          "left ventricle is left of the right atrium": 74.6
         },
         "native_control": {
-          "right atrium is right of the left atrium": 39.8,
-          "right ventricle is right of the left ventricle": 18.4,
-          "right ventricle is anterior to the left ventricle": 30.8,
-          "left atrium is posterior to the right atrium": 33.7,
-          "atria are superior to the ventricles": 16.0,
-          "left ventricle is left of the right atrium": 59.9
+          "right atrium is right of the left atrium": 39.5,
+          "right ventricle is right of the left ventricle": 18.2,
+          "right ventricle is anterior to the left ventricle": 30.5,
+          "left atrium is posterior to the right atrium": 33.4,
+          "atria are superior to the ventricles": 15.9,
+          "left ventricle is left of the right atrium": 59.4
         },
         "note": "All positive is correct on both. Signs, not sizes, are the test."
       },
       "long_axis": {
         "placed": {
           "unit_body": [
-            0.719,
-            -0.4836,
-            -0.4992
+            0.717,
+            -0.4899,
+            -0.4959
           ],
-          "leftward_tilt_off_midsagittal_deg": 55.2,
-          "anterior_tilt_off_coronal_deg": 44.1
+          "leftward_tilt_off_midsagittal_deg": 55.3,
+          "anterior_tilt_off_coronal_deg": 44.7
         },
         "native_control": {
           "unit_body": [
@@ -185,47 +185,47 @@
           "leftward_tilt_off_midsagittal_deg": 52.0,
           "anterior_tilt_off_coronal_deg": 44.3
         },
-        "disagreement_deg": 3.51
+        "disagreement_deg": 3.35
       },
       "apex_and_midline": {
         "midline_x_mm": 0.0,
-        "left_mid_clavicular_line_x_mm": 92.24,
-        "placed_apex_x_mm": 81.53,
-        "placed_apex_medial_to_mid_clavicular_line_mm": 10.72,
-        "placed_left_border_past_mid_clavicular_line_mm": 2.91,
-        "native_left_border_past_mid_clavicular_line_mm": 3.91,
-        "placed_percent_left_of_midline": 74.36,
+        "left_mid_clavicular_line_x_mm": 91.43,
+        "placed_apex_x_mm": 78.55,
+        "placed_apex_medial_to_mid_clavicular_line_mm": 12.88,
+        "placed_left_border_past_mid_clavicular_line_mm": 1.71,
+        "native_left_border_past_mid_clavicular_line_mm": 3.88,
+        "placed_percent_left_of_midline": 76.13,
         "native_percent_left_of_midline": 68.84
       },
       "contact": {
         "placed": {
-          "gap_to_sternum_mm": 14.59,
-          "gap_above_diaphragm_dome_mm": 7.19,
+          "gap_to_sternum_mm": 15.0,
+          "gap_above_diaphragm_dome_mm": 7.82,
           "points_below_the_dome": 0
         },
         "native_control": {
-          "gap_to_sternum_mm": 7.15,
-          "gap_above_diaphragm_dome_mm": -4.59,
-          "points_below_the_dome": 418
+          "gap_to_sternum_mm": 6.1,
+          "gap_above_diaphragm_dome_mm": -4.55,
+          "points_below_the_dome": 409
         },
-        "sternal_gap_excess_over_native_mm": 7.44,
+        "sternal_gap_excess_over_native_mm": 8.9,
         "rests_on_the_diaphragm": {
           "placed": false,
           "native_control": true
         },
-        "verdict": "The placed heart sits +7.44 mm further off the sternum than the native pair does, and its relationship to the diaphragm differs in KIND rather than degree: it clears the dome by 7.19 mm at every one of its vertices, where the native heart overlaps the dome by 4.59 mm across 418 of its own. Anatomy texts agree that a heart RESTS on the superior surface of the diaphragm, so this one is sitting too high. Neither gap is a bare fitting error a better registration would remove \u2014 see shape \u2014 and neither is repaired here, because moving the heart to make it touch would be authoring a placement rather than measuring one."
+        "verdict": "The placed heart sits +8.90 mm further off the sternum than the native pair does, and its relationship to the diaphragm differs in KIND rather than degree: it clears the dome by 7.82 mm at every one of its vertices, where the native heart overlaps the dome by 4.55 mm across 409 of its own. Anatomy texts agree that a heart RESTS on the superior surface of the diaphragm, so this one is sitting too high. Neither gap is a bare fitting error a better registration would remove \u2014 see shape \u2014 and neither is repaired here, because moving the heart to make it touch would be authoring a placement rather than measuring one."
       },
       "shape": {
         "placed": {
-          "transverse_width_mm": 140.1,
-          "anteroposterior_depth_mm": 113.0,
-          "superoinferior_height_mm": 124.2,
-          "depth_over_width": 0.807
+          "transverse_width_mm": 138.9,
+          "anteroposterior_depth_mm": 113.7,
+          "superoinferior_height_mm": 125.3,
+          "depth_over_width": 0.819
         },
         "native_control": {
-          "transverse_width_mm": 140.1,
-          "anteroposterior_depth_mm": 128.8,
-          "superoinferior_height_mm": 126.7,
+          "transverse_width_mm": 138.9,
+          "anteroposterior_depth_mm": 127.7,
+          "superoinferior_height_mm": 125.6,
           "depth_over_width": 0.919
         },
         "why_it_matters": "At equal transverse width the placed heart is about a tenth SHALLOWER front-to-back than the heart this thorax was built around. A chest scaled down far enough to close the sternal gap drives the cardiothoracic ratio well past 0.50 and then pushes the heart out through the left ribs, so no uniform scale of either body buys a normal ratio AND anatomical contact. Scaling the HEART instead changes nothing here: the relative fit depends only on the ratio of the two scales, so heart scale buys absolute composite size and no more. The specimen is perfusion-fixed at end-diastole and carries no pericardium or mediastinum to hold its in-situ shape."
@@ -236,9 +236,9 @@
     {
       "gltf": "assets/chest.gltf",
       "bin": "assets/chest.bin",
-      "sha256": "47332e733ed151869edfc3504fa9584887bb82fa11eca21f13d7bdb0fc2193a1",
-      "bin_sha256": "d27501a19244df0c47f7013c2570c29ad05ba66bffb4a2474fd1b1c83cb4acd6",
-      "bytes": 3439295,
+      "sha256": "700e571df6de0c5b5bf4fdeb692eb623c6b5ae1fb27d86bad9ea600baaf0f2e0",
+      "bin_sha256": "84c2d827d77e0053bebf05e73cad73107031f470b922fb1e9be86f4cac637320",
+      "bytes": 3501997,
       "groups": [
         {
           "group": "skin",
@@ -334,7 +334,7 @@
         },
         {
           "group": "lungs",
-          "triangles": 25998,
+          "triangles": 25999,
           "source_elements": [
             "FJ2041",
             "FJ2044",
@@ -655,7 +655,7 @@
     "license_url": "https://creativecommons.org/licenses/by-sa/2.1/jp/",
     "license_state": "confirmed",
     "attribution": "BodyParts3D, Copyright (c) 2008 Life Science Integrated Database Center licensed under CC Attribution-Share Alike 2.1 Japan",
-    "modified": "YES. The thoracic geometry in chest.gltf is the BodyParts3D source scaled uniformly by 1.211184 about the body-frame origin, then selected by concept, merged per display group, cropped (skin only) and decimated to a triangle budget. No per-axis scaling, no reshaping, no invented surface, and no cap on the skin crop.",
+    "modified": "YES. The thoracic geometry in chest.gltf is the BodyParts3D source scaled uniformly by 1.200521 about the body-frame origin, then selected by concept, merged per display group, cropped (skin only) and decimated to a triangle budget. No per-axis scaling, no reshaping, no invented surface, and no cap on the skin crop.",
     "derivation": [
       "partof_BP3D_4.0_obj_99.zip and partof_element_parts.txt, verified by SHA-256",
       "pipeline/body_context.py build_fitted(): measure the body axes, measure the native pair's cardiothoracic ratio, solve one uniform scale by bisection, build the chest from the scaled source, then fit the pack rigidly into it",
@@ -666,8 +666,8 @@
     "what_this_is": "AN ADULT MALE BodyParts3D THORAX, SCALED UNIFORMLY TO MATCH THIS HEART'S CARDIOTHORACIC RATIO. It is not a scan or a model of an adolescent, and no age is claimed for it anywhere. The bound pack is a 14-year-old's heart; this chest around it is an adult male's, resized.",
     "age_correctness_caveat": "RIB OBLIQUITY, INTERCOSTAL SPACING AND COSTAL CARTILAGE ARE THE ADULT SOURCE'S AND ARE NOT AGE-CORRECT. A uniform scale changes every distance by one factor and changes no angle and no proportion at all, so the ribs still run at adult angles and the spaces between them are adult spaces, merely larger. A PROBE WINDOW INDEXED TO AN INTERCOSTAL SPACE ON THIS CHEST IS APPROXIMATE. Authoring or migrating echo view angles against it is deferred and depends on this context being signed off first.",
     "why_the_factor_is_large": "CORRECTED 2026-08-22, replacing an earlier claim that this factor inherited the pack's unresolved right-ventricular lumen figure. It does not. The scale was solved against the heart's OUTER transverse width, and the right ventricular lumen is an interior label: repartitioning the inside of this tissue body cannot move its outer envelope by a millimetre. The width is 140.1 mm, which is the specimen's own. That is large for fourteen \u2014 about two standard deviations above the 115.3 +/- 12.0 mm mean reported for 17-21 year olds \u2014 while sitting inside the 155 mm upper limit of normal quoted for adult males. The source lab perfusion-fixes its hearts with formalin under pressure to hold an approximation of the END-DIASTOLIC state, which is the fullest the chambers ever are, so a specimen prepared this way reads larger than the same heart would on a radiograph. A wide heart needs a wide thorax to reach a normal ratio; that is the whole of the factor.",
-    "the_right_ventricular_lumen_figure_is_probably_not_the_defect": "Recorded here because this context had to measure it and the reading changed. Against paediatric CMR reference equations for the END-DIASTOLIC volumes this specimen was fixed at \u2014 RVEDV = 83.8 * BSA^1.469 and LVEDV = 77.5 * BSA^1.380 for males \u2014 the pack's 148.3 mL right ventricular lumen corresponds to a body surface area of about 1.48 m2, which is ordinary for a fourteen-year-old boy. The 82.1 mL LEFT ventricular lumen corresponds to about 1.04 m2, which is not. The two disagree, the right-to-left lumen ratio is 1.81 against a normal near 1.1, and the left ventricular WALL is labelled at 150.0 mL against 137.3 mL for the right. Read together those say the left ventricular wall was labelled inward at the expense of its own lumen, which is the same defect the pack already reports as its 1.09:1 wall ratio, rather than the right ventricle being too big. This is an observation about the pack, not a change to it: repartitioning it is a separate decision and this context does not depend on the answer.",
-    "subject": "A living adult male. BodyParts3D describes itself as a three-dimensional whole-body model for an adult human male, and the underlying whole-body reference is an MRI volunteer (the NICT/TARO adult male reference), NOT a cadaver and NOT a post-mortem specimen. Whole-body skin height measured from the source is 1719 mm; uniformly scaled by this context's factor that becomes 2082.0 mm, which is a CONSEQUENCE of fitting a chest to one heart and is not an anthropometric claim about anybody.",
+    "the_right_ventricular_lumen_figure_is_probably_not_the_defect": "Recorded here because this context had to measure it and the reading changed twice. Against paediatric CMR reference equations for the END-DIASTOLIC volumes this specimen was fixed at \u2014 RVEDV = 83.8 * BSA^1.469 and LVEDV = 77.5 * BSA^1.380 for males \u2014 the pack's 158.0 mL right ventricular lumen (v0.2.0, enclosed blood filled) corresponds to a body surface area of about 1.5 m2, which is ordinary for a fourteen-year-old boy, and its 88.2 mL LEFT ventricular lumen to about 1.1 m2, which is not; the right-to-left lumen ratio is 1.8 against a normal near 1.1. At v0.1.2 this was read as the left ventricular wall labelled inward at the expense of its lumen, on a 1.09:1 wall ratio that was mass with half a septum on each side. With the septum its own structure the free walls measure about 2:1 in thickness, on the low side of normal, and the pack now attributes the large right heart (RA + RV 235 mL against LA + LV 126 mL, a 41 mm tricuspid annulus) to perfusion fixation at about 50 mmHg distending the compliant right heart. This is an observation about the pack, not a change to it: no boundary was moved, and this context does not depend on the answer.",
+    "subject": "A living adult male. BodyParts3D describes itself as a three-dimensional whole-body model for an adult human male, and the underlying whole-body reference is an MRI volunteer (the NICT/TARO adult male reference), NOT a cadaver and NOT a post-mortem specimen. Whole-body skin height measured from the source is 1719 mm; uniformly scaled by this context's factor that becomes 2063.7 mm, which is a CONSEQUENCE of fitting a chest to one heart and is not an anthropometric claim about anybody.",
     "source_cautions": "The publisher's own notice states there could be many errors for use as anatomical education, and that some parts were made from scratch by artists or distorted to fit into the environment. It also warns that OBJ sets are versioned per organ and that sets differing in the one's place of their version number do not necessarily share body coordinates.",
     "not_published": "DEVELOPMENT ONLY. The bound pack derives from a CC BY-NC 4.0 source and its license_state is non_commercial, so neither the pack nor this context reaches the deployed site. Enforced at build time and asserted by npm run check:published-packs.",
     "not_a_patient": "One adult male reference thorax, uniformly resized, around one 14-year-old's observer-labelled heart. A teaching composite: not a patient, not a matched pair, not an age-appropriate body, and not clinical ground truth."
