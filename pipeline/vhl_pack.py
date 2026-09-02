@@ -39,6 +39,11 @@ from sources import PUBLIC_GIT_LICENSE_STATES, VHL
 from vhl_seed_partition import derive_frame, load_seeds
 from vhl_surface_nets import extract
 from view_candidates import pose_math_check
+import vhl_relabel
+from vhl_relabel import (
+    AORTIC_VALVE, CHAMBER_TAGS, INTERATRIAL_SEPTUM, INTERVENTRICULAR_SEPTUM, MITRAL_ANNULUS,
+    PULMONARY_VALVE, SEPTUM_TAGS, TRICUSPID_ANNULUS, VALVE_TAGS, WALL_TAGS,
+)
 
 
 REPO = Path(__file__).resolve().parent.parent
@@ -63,8 +68,30 @@ INPUT_SHA256 = {
     LABEL_DIR / "wall-labels-current.npz": "7414ee196263ed80a93720e37cb4dd49b86346c747ece5f2ac4a9aaf2dd9ea72",
 }
 
-EXPECTED_LUMEN_ML = (82.1, 148.3, 37.0, 75.0, 11.6, 20.7)
-EXPECTED_WALL_ML = (150.0, 137.3, 24.9, 32.3, 8.8, 10.8)
+# Round-7 volumes, in mL, of the fields pipeline/vhl_relabel.py derives from
+# the pinned round-6 inputs (that module checks the round-6 volumes itself).
+# Lumens and the eight larger wall structures are gated at one decimal, the four
+# valve structures at two, and a rebuild whose fields differ is refused.
+#
+# These are the volumes AFTER the sliver merge of vhl_relabel's rule 4. The
+# rules alone give LV free wall 121.0, RV free wall 108.4, RA wall 29.5 (29.55),
+# interventricular septum 55.9, interatrial septum 4.9, aortic valve 0.74 and
+# pulmonary valve 0.98; merging the 2,956 slivers (0.53 mL) that precedence
+# strands moves a net 0.29 mL into the interventricular septum and 0.22 mL into
+# the interatrial septum, mostly single voxels off the ventricular and atrial walls.
+EXPECTED_LUMEN_ML = (88.2, 158.0, 37.4, 77.0, 11.6, 21.0)
+EXPECTED_WALL_ML = {
+    1: 120.8, 2: 108.2, 3: 21.7, 4: 29.4, 5: 8.1, 6: 10.5,
+    INTERVENTRICULAR_SEPTUM: 56.2, INTERATRIAL_SEPTUM: 5.1,
+    MITRAL_ANNULUS: 0.86, TRICUSPID_ANNULUS: 1.48, AORTIC_VALVE: 0.75, PULMONARY_VALVE: 0.99,
+}
+#: LV free wall : RV free wall, and (LV free wall + interventricular septum) :
+#: RV free wall, both to two decimals. The first is what the model shows a
+#: learner; the second is the ASE/EACVI mass convention, in which the septum
+#: belongs to the left ventricle. (1.12 and 1.63 by the rules alone; the merge
+#: above moves the second to 1.64.)
+EXPECTED_FREE_WALL_RATIO = 1.12
+EXPECTED_LV_MASS_RATIO = 1.64
 
 # The rows carry source coordinates into pack coordinates
 # (x = patient-left, y = cardiac basal, z = cardiac anterior).  They are
@@ -76,51 +103,90 @@ EXPECTED_ROTATION = np.array([
     [-0.32937135910016146, -0.8469825836840842, 0.4172948726504385],
 ], dtype=np.float64)
 
-TAG_DETAILS = {
-    1: {
-        "short": "LV",
-        "lumen_slug": "lv-lumen",
-        "lumen_label": "Left ventricular lumen",
-        "wall_slug": "lv-myocardium",
-        "wall_label": "Left ventricular myocardium",
-    },
-    2: {
-        "short": "RV",
-        "lumen_slug": "rv-lumen",
-        "lumen_label": "Right ventricular lumen",
-        "wall_slug": "rv-myocardium",
-        "wall_label": "Right ventricular myocardium",
-    },
-    3: {
-        "short": "LA",
-        "lumen_slug": "la-lumen",
-        "lumen_label": "Left atrial lumen",
-        "wall_slug": "la-myocardium",
-        "wall_label": "Left atrial myocardium",
-    },
-    4: {
-        "short": "RA",
-        "lumen_slug": "ra-lumen",
-        "lumen_label": "Right atrial lumen",
-        "wall_slug": "ra-myocardium",
-        "wall_label": "Right atrial myocardium",
-    },
-    5: {
-        "short": "Aorta",
-        "lumen_slug": "aorta-lumen",
-        "lumen_label": "Aortic lumen",
-        "wall_slug": "aortic-wall",
-        "wall_label": "Aortic wall",
-    },
-    6: {
-        "short": "PA",
-        "lumen_slug": "pulmonary-artery-lumen",
-        "lumen_label": "Pulmonary artery lumen",
-        "wall_slug": "pulmonary-artery-wall",
-        "wall_label": "Pulmonary artery wall",
-    },
+#: The six lumen structures, tags 1..6 of round6-labels.npz plus the enclosed
+#: blood pipeline/vhl_relabel.py fills into each.
+LUMENS = {
+    1: {"short": "LV", "slug": "lv-lumen", "label": "Left ventricular lumen"},
+    2: {"short": "RV", "slug": "rv-lumen", "label": "Right ventricular lumen"},
+    3: {"short": "LA", "slug": "la-lumen", "label": "Left atrial lumen"},
+    4: {"short": "RA", "slug": "ra-lumen", "label": "Right atrial lumen"},
+    5: {"short": "Aorta", "slug": "aorta-lumen", "label": "Aortic lumen"},
+    6: {"short": "PA", "slug": "pulmonary-artery-lumen", "label": "Pulmonary artery lumen"},
 }
 
+#: The twelve wall structures, in structure order: the six chamber walls of
+#: wall-labels-current.npz, less what round 7 takes out of them, then the two
+#: septa and the four valve structures round 7 derives. Tags are the labels of
+#: the round-7 wall field and the voxel values of the echo volume.
+#:
+#: The ids of walls 1 and 2 stay `lv-myocardium` and `rv-myocardium` although
+#: their labels now say FREE WALL: the ten authored views reference those ids,
+#: the palette keys its left-red and right-blue on them, and an id is a key
+#: rather than a claim. The display label carries the claim.
+#:
+#: `echo` is (echogenicity, attenuation): the myocardium values for chamber
+#: walls and septa, the brighter ring values for vessel walls and valve tissue.
+WALLS = {
+    1: {"slug": "lv-myocardium", "label": "Left ventricular free wall", "echo": (0.55, 0.45)},
+    2: {"slug": "rv-myocardium", "label": "Right ventricular free wall", "echo": (0.55, 0.45)},
+    3: {"slug": "la-myocardium", "label": "Left atrial myocardium", "echo": (0.55, 0.45)},
+    4: {"slug": "ra-myocardium", "label": "Right atrial myocardium", "echo": (0.55, 0.45)},
+    5: {"slug": "aortic-wall", "label": "Aortic wall", "echo": (0.7, 0.6)},
+    6: {"slug": "pulmonary-artery-wall", "label": "Pulmonary artery wall", "echo": (0.7, 0.6)},
+    INTERVENTRICULAR_SEPTUM: {
+        "slug": "interventricular-septum", "label": "Interventricular septum", "echo": (0.55, 0.45),
+    },
+    INTERATRIAL_SEPTUM: {
+        "slug": "interatrial-septum", "label": "Interatrial septum", "echo": (0.55, 0.45),
+    },
+    MITRAL_ANNULUS: {"slug": "mitral-annulus", "label": "Mitral annulus", "echo": (0.7, 0.6)},
+    TRICUSPID_ANNULUS: {"slug": "tricuspid-annulus", "label": "Tricuspid annulus", "echo": (0.7, 0.6)},
+    AORTIC_VALVE: {
+        "slug": "aortic-valve-leaflets", "label": "Aortic valve leaflets", "echo": (0.7, 0.6),
+    },
+    PULMONARY_VALVE: {
+        "slug": "pulmonary-valve-cusps", "label": "Pulmonary valve cusps", "echo": (0.7, 0.6),
+    },
+}
+assert tuple(WALLS) == WALL_TAGS
+
+#: The geometric rule in pipeline/vhl_relabel.py that each derived wall
+#: structure comes from, for its blood_pool_decision.
+DERIVED_WALL_RULES = {
+    INTERVENTRICULAR_SEPTUM: (
+        "tissue between the left and right ventricular lumens: the nearest points of the two "
+        "lumens more than 120 degrees apart, within 16 mm of the two together, at least 2 mm "
+        "inside the epicardium, closed two voxels and opened one, largest face-connected piece"
+    ),
+    INTERATRIAL_SEPTUM: (
+        "tissue between the left and right atrial lumens: the nearest points of the two lumens "
+        "more than 120 degrees apart, within 8 mm of the two together, at least 1.5 mm inside "
+        "the epicardium, excluding the interventricular septum, closed one voxel and opened one, "
+        "largest face-connected piece"
+    ),
+    MITRAL_ANNULUS: (
+        "the ring of tissue within 2.5 mm of the rim of the open mitral orifice (left atrial "
+        "voxels face-adjacent to left ventricular voxels, where they touch tissue), largest piece. "
+        "The specimen has no atrioventricular leaflets, so the ring at the rim is named annulus; "
+        "the source cannot tell the annulus fibrosus from the myocardium beside it"
+    ),
+    TRICUSPID_ANNULUS: (
+        "the ring of tissue within 2.5 mm of the rim of the open tricuspid orifice (right atrial "
+        "voxels face-adjacent to right ventricular voxels, where they touch tissue), largest "
+        "piece. The specimen has no atrioventricular leaflets, so the ring at the rim is named "
+        "annulus; the source cannot tell the annulus fibrosus from the myocardium beside it"
+    ),
+    AORTIC_VALVE: (
+        "tissue within 2.6 mm of both the aortic and the left ventricular lumen and at least "
+        "3 mm inside the epicardium, closed one voxel, largest piece. The valve is closed in "
+        "this specimen (the two lumens never touch), so this is the leaflet mass"
+    ),
+    PULMONARY_VALVE: (
+        "tissue within 2.6 mm of both the pulmonary and the right ventricular lumen and at least "
+        "3 mm inside the epicardium, closed one voxel, largest piece. The valve is open in this "
+        "specimen, so this is the three cusps against the sinus wall"
+    ),
+}
 
 def sha256_file(path: Path) -> str:
     """Digest a potentially large input without reading it all at once."""
@@ -159,13 +225,15 @@ def dominant_nonzero_downsample(labels: np.ndarray) -> np.ndarray:
     Every 2^3 block takes its most frequent NONZERO tag.  An all-zero block
     remains blood/background; equal counts deterministically favour the lower
     tag because tags are visited in ascending order and only a strict increase
-    replaces the winner.
+    replaces the winner.  With the round-7 vocabulary that order is the six
+    chamber walls, the four valve structures, then the two septa, so a block
+    split evenly between a chamber wall and a septum reads as chamber wall.
     """
     require(labels.shape == (RESOLUTION * 2,) * 3, "wall label grid is not 384^3")
     blocks = labels.reshape(RESOLUTION, 2, RESOLUTION, 2, RESOLUTION, 2)
     best_count = np.zeros((RESOLUTION,) * 3, dtype=np.uint8)
     reduced = np.zeros((RESOLUTION,) * 3, dtype=np.uint8)
-    for tag in TAG_DETAILS:
+    for tag in sorted(WALLS):
         count = np.sum(blocks == tag, axis=(1, 3, 5), dtype=np.uint8)
         better = count > best_count
         reduced[better] = tag
@@ -527,23 +595,62 @@ def reference_view(
     }
 
 
-def structure_record(
-    tag: int,
-    kind: str,
-    topology: dict[str, Any],
-) -> dict[str, Any]:
-    """One authored lumen or myocardium structure."""
-    details = TAG_DETAILS[tag]
-    is_lumen = kind == "lumen"
-    slug = details["lumen_slug" if is_lumen else "wall_slug"]
-    display = details["lumen_label" if is_lumen else "wall_label"]
+def lumen_record(tag: int, topology: dict[str, Any], relabel: dict[str, Any]) -> dict[str, Any]:
+    """One authored lumen structure, with the blood round 7 filled into it."""
+    details = LUMENS[tag]
     evidence = (
-        f"One observer authored tag {tag} as {display.lower()} in "
-        f"{'round6-labels.npz' if is_lumen else 'wall-labels-current.npz'}. The source STL "
-        "contains no chamber tags or named groups; this identity and the decision that the "
-        f"structure is {'a lumen cast' if is_lumen else 'tissue rather than a lumen cast'} "
-        "come from those marks."
+        f"One observer authored tag {tag} as {details['label'].lower()} in round6-labels.npz. "
+        "The source STL contains no chamber tags or named groups; this identity and the "
+        "decision that the structure is a lumen cast come from those marks. "
+        "pipeline/vhl_relabel.py then gave every enclosed pocket of unlabelled space that opens "
+        "into a chamber that chamber's tag, blood being what fills the space between trabeculae "
+        "(a pocket open to two chambers is split where their floods meet; "
+        f"{relabel['blood']['unreachable_ml']} mL that opens into nothing stays unlabelled); "
+        f"{relabel['lumen_ml'][tag]} mL."
     )
+    return _structure(details["slug"], details["label"], True, evidence, topology)
+
+
+def wall_record(tag: int, topology: dict[str, Any], relabel: dict[str, Any]) -> dict[str, Any]:
+    """One wall structure: an authored chamber wall, or a rule-derived septum or valve."""
+    details = WALLS[tag]
+    volume = relabel["wall_ml"][tag]
+    if tag in CHAMBER_TAGS:
+        authored_as = {
+            1: "the left ventricular wall (its half of the septum included)",
+            2: "the right ventricular wall (its half of the septum included)",
+        }.get(tag, details["label"].lower())
+        taken = relabel["taken_from_wall_ml"][tag]
+        to_structures = [
+            f"{WALLS[target]['label'].lower()} ({taken[target]:g} mL)"
+            for target in sorted((t for t in taken if t not in CHAMBER_TAGS), key=lambda t: -taken[t])
+            if taken[target] >= 0.005
+        ]
+        to_walls = round(sum(ml for target, ml in taken.items() if target in CHAMBER_TAGS), 3)
+        evidence = (
+            f"One observer authored tag {tag} as {authored_as} in wall-labels-current.npz. The "
+            "source STL contains no chamber tags or named groups; this identity and the decision "
+            "that the structure is tissue rather than a lumen cast come from those marks. What "
+            f"ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: "
+            + ", ".join(to_structures)
+            + (f", and {to_walls:g} mL of slivers merged into neighbouring walls" if to_walls else "")
+            + f"; {volume} mL."
+        )
+    else:
+        evidence = (
+            "Tissue rather than a lumen cast because every voxel of it lies in the observer's "
+            "authored tissue mask (wall-labels-current.npz); which tissue structure it is was "
+            "decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the "
+            f"blood-filled lumen field, as {DERIVED_WALL_RULES[tag]}. It also carries the slivers "
+            "of neighbouring wall tag "
+            f"that taking it out of the wall stranded on it; {volume} mL."
+        )
+    return _structure(details["slug"], details["label"], False, evidence, topology)
+
+
+def _structure(
+    slug: str, display: str, is_lumen: bool, evidence: str, topology: dict[str, Any],
+) -> dict[str, Any]:
     return {
         "id": slug,
         "mesh_node": slug,
@@ -553,9 +660,10 @@ def structure_record(
         "blood_pool": is_lumen,
         "blood_pool_decision": {"basis": "authored", "evidence": evidence},
         "topology": topology,
-        # These are direct surfaces of the authored segmentation, not shelled,
-        # sculpted, or interface-only replacement anatomy.  Authorship is
-        # recorded above and in provenance; it does not make geometry stylized.
+        # These are direct surfaces of the authored and rule-derived segmentation,
+        # not shelled, sculpted, or interface-only replacement anatomy.  Authorship
+        # and the rules are recorded above and in provenance; neither makes the
+        # geometry stylized.
         "stylized": False,
     }
 
@@ -567,13 +675,14 @@ def build_pack(
     frame_record: dict[str, Any],
     grid_origin: np.ndarray,
     pitch: float,
+    relabel: dict[str, Any],
 ) -> dict[str, Any]:
     """Assemble the schema-v0.1 pack document."""
     structures: list[dict[str, Any]] = []
-    for kind in ("lumen", "wall"):
-        for tag in TAG_DETAILS:
-            slug = TAG_DETAILS[tag]["lumen_slug" if kind == "lumen" else "wall_slug"]
-            structures.append(structure_record(tag, kind, topology[slug]))
+    for tag, details in LUMENS.items():
+        structures.append(lumen_record(tag, topology[details["slug"]], relabel))
+    for tag, details in WALLS.items():
+        structures.append(wall_record(tag, topology[details["slug"]], relabel))
 
     low = np.min([surface.vertices.min(axis=0) for surface in surfaces], axis=0).astype(np.float64)
     high = np.max([surface.vertices.max(axis=0) for surface in surfaces], axis=0).astype(np.float64)
@@ -666,11 +775,11 @@ def build_pack(
             "labels": [
                 {
                     "id": tag,
-                    "structure": TAG_DETAILS[tag]["wall_slug"],
-                    "echogenicity": 0.55 if tag <= 4 else 0.7,
-                    "attenuation": 0.45 if tag <= 4 else 0.6,
+                    "structure": details["slug"],
+                    "echogenicity": details["echo"][0],
+                    "attenuation": details["echo"][1],
                 }
-                for tag in TAG_DETAILS
+                for tag, details in WALLS.items()
             ],
             "scatterer_seed": 20260822,
         },
@@ -716,30 +825,63 @@ def build(repo: Path, output: Path) -> None:
     require(np.array_equal(wall > 0, tissue), "wall labels do not exactly cover tissue-clean")
     require(not bool(np.any((lumen > 0) & (wall > 0))), "lumen and wall labels overlap")
 
+    # Round 7: the enclosed blood, the septa and the valves, derived by rule from
+    # the pinned round-6 fields.  vhl_relabel refuses inputs whose volumes are
+    # not v0.1.2's, so the pins above and this derivation gate the same thing.
+    round7 = vhl_relabel.derive(lumen, wall, pitch, voxel_mm3)
+    lumen, wall = round7.lumen, round7.wall
+    relabel_report = round7.report
+    del round7
+    gc.collect()
+    require(set(np.unique(lumen).tolist()) == set(range(7)),
+            "round-7 lumen labels are not exactly tags 0..6")
+    require(set(np.unique(wall).tolist()) == {0, *WALL_TAGS},
+            f"round-7 wall labels are not exactly tags {sorted(WALL_TAGS)}")
+    for name, labels in (("lumen", lumen), ("wall", wall)):
+        require(boundary_nonzero(labels) == 0, f"round-7 {name} labels touch the source-grid boundary")
+    require(np.array_equal(wall > 0, tissue), "round-7 wall labels do not exactly cover tissue-clean")
+    require(not bool(np.any((lumen > 0) & (wall > 0))), "round-7 lumen and wall labels overlap")
+
     connectivity = ndimage.generate_binary_structure(3, 1)
     lumen_ml: list[float] = []
-    wall_ml: list[float] = []
-    for tag in TAG_DETAILS:
+    for tag in LUMENS:
         components = int(ndimage.label(lumen == tag, structure=connectivity)[1])
         require(components == 1, f"lumen tag {tag} has {components} connected components")
         lumen_ml.append(round(float(np.count_nonzero(lumen == tag) * voxel_mm3 / 1000.0), 1))
-        wall_ml.append(round(float(np.count_nonzero(wall == tag) * voxel_mm3 / 1000.0), 1))
     require(tuple(lumen_ml) == EXPECTED_LUMEN_ML,
             f"lumen volumes changed: {lumen_ml}, expected {EXPECTED_LUMEN_ML}")
-    require(tuple(wall_ml) == EXPECTED_WALL_ML,
+    wall_ml: dict[int, float] = {}
+    for tag in WALLS:
+        decimals = 2 if tag in VALVE_TAGS else 1
+        wall_ml[tag] = round(float(np.count_nonzero(wall == tag) * voxel_mm3 / 1000.0), decimals)
+        if tag in VALVE_TAGS or tag in SEPTUM_TAGS:
+            components = int(ndimage.label(wall == tag, structure=connectivity)[1])
+            require(components == 1, f"wall tag {tag} has {components} connected components")
+    require(wall_ml == EXPECTED_WALL_ML,
             f"wall volumes changed: {wall_ml}, expected {EXPECTED_WALL_ML}")
-    ratio = float(np.count_nonzero(wall == 1) / np.count_nonzero(wall == 2))
-    require(round(ratio, 2) == 1.09, f"LV:RV wall ratio changed to {ratio:.4f}")
-    print(f"validated lumen mL {lumen_ml}; wall mL {wall_ml}; LV:RV wall {ratio:.4f}:1", flush=True)
+    lv_free = float(np.count_nonzero(wall == 1))
+    rv_free = float(np.count_nonzero(wall == 2))
+    septum_voxels = float(np.count_nonzero(wall == INTERVENTRICULAR_SEPTUM))
+    free_ratio = lv_free / rv_free
+    mass_ratio = (lv_free + septum_voxels) / rv_free
+    require(round(free_ratio, 2) == EXPECTED_FREE_WALL_RATIO,
+            f"LV free wall : RV free wall changed to {free_ratio:.4f}")
+    require(round(mass_ratio, 2) == EXPECTED_LV_MASS_RATIO,
+            f"(LV free wall + septum) : RV free wall changed to {mass_ratio:.4f}")
+    print(
+        f"validated round-7 lumen mL {lumen_ml}; wall mL {wall_ml}; "
+        f"LV free wall : RV free wall {free_ratio:.4f}:1; with septum {mass_ratio:.4f}:1",
+        flush=True,
+    )
 
     rotation, frame = seed_frame(repo)
     print("re-derived observer-seeded cardiac frame; 2/3 recorded checks pass", flush=True)
 
     surfaces: list[Surface] = []
     topologies: dict[str, dict[str, Any]] = {}
-    for kind, labels in (("lumen", lumen), ("wall", wall)):
-        for tag, details in TAG_DETAILS.items():
-            slug = details["lumen_slug" if kind == "lumen" else "wall_slug"]
+    for kind, labels, vocabulary in (("lumen", lumen, LUMENS), ("wall", wall, WALLS)):
+        for tag, details in vocabulary.items():
+            slug = details["slug"]
             surface = extract_surface(labels, tag, slug, origin, pitch, rotation)
             topology = topology_record(surface, f"{kind} tag {tag}")
             surfaces.append(surface)
@@ -753,8 +895,11 @@ def build(repo: Path, output: Path) -> None:
             gc.collect()
 
     reduced = dominant_nonzero_downsample(wall)
-    require(set(np.unique(reduced).tolist()) == set(range(7)),
-            "192^3 wall volume does not carry every label 1..6")
+    reduced_tags = set(np.unique(reduced).tolist())
+    require(reduced_tags == {0, *WALL_TAGS},
+            f"192^3 wall volume carries {sorted(reduced_tags)}, not every wall tag {sorted(WALL_TAGS)}")
+    print("192^3 echo volume voxels per wall tag: " + ", ".join(
+        f"{tag}={int(np.count_nonzero(reduced == tag)):,}" for tag in WALLS), flush=True)
     del tissue, lumen, wall
     gc.collect()
 
@@ -770,7 +915,7 @@ def build(repo: Path, output: Path) -> None:
         (assets / "echo-volume.raw").write_bytes(raw)
         sizes["echo-volume.raw"] = len(raw)
 
-        pack = build_pack(surfaces, topologies, rotation, frame, origin, pitch)
+        pack = build_pack(surfaces, topologies, rotation, frame, origin, pitch, relabel_report)
         pack_text = json.dumps(pack, indent=2) + "\n"
         (stage / "pack.json").write_text(pack_text)
         sizes["pack.json"] = len(pack_text.encode())
