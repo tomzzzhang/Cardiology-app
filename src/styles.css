@@ -31,7 +31,17 @@
   --strip-h: 34px;
   --inspector-w: 300px;
   --rail-w: 26px;
-  --column-w: 1240px;
+  /*
+   * The column follows the window *(owner decision, 2026-12-12)*. It was a
+   * fixed 1240 px, so each image was 457 px wide at every window size and the
+   * two together covered 38% of a 1440 x 900 window and 31.6% of 1920 x 1080.
+   * A 20 px margin either side, and a cap so an ultrawide window does not
+   * stretch the panels flat: the images are as tall as the window allows, and
+   * past 1760 px the extra width would only make them wider than tall.
+   */
+  --column-w: min(100vw - 40px, 1760px);
+  /* The least the stage may be squeezed to before the column scrolls instead. */
+  --stage-min-h: 420px;
 
   /* --- the palette ------------------------------------------------------- */
   --bg: #0d1117;
@@ -91,11 +101,12 @@ body {
 }
 
 /*
- * The centred column, widened 960 to 1240.
+ * The centred column, as wide as `--column-w` allows.
  *
- * Today's shell wasted 480 px of gutter in a 1440 window. When the inspector
- * collapses to its rail the column takes the width back rather than leaving a
- * hole where the panel was.
+ * When the inspector collapses to its rail the column takes that width back
+ * rather than leaving a hole where the panel was. It used to grow a further
+ * 120 px as well; with the column following the window there is no spare
+ * width to grow into, and the extra put the stage against the window's edge.
  */
 .shell__inner {
   width: var(--column-w);
@@ -106,16 +117,20 @@ body {
   align-items: stretch;
 }
 
-.shell__inner[data-inspector='shut'] {
-  width: calc(var(--column-w) + 120px);
-}
-
 .shell__column {
   flex-grow: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
+  /*
+   * The column scrolls rather than crush the stage. With both strips open at
+   * 1280 x 720 the two images were 23 px tall, and nothing scrolled. The stage
+   * now holds `--stage-min-h`, and whatever does not fit below it is reached
+   * by scrolling this column. With the strips shut nothing overflows, so the
+   * one-screen rule holds wherever it held before.
+   */
+  overflow-y: auto;
 }
 
 .shell__message,
@@ -439,12 +454,14 @@ body {
   height: 22px;
   padding: 0 0.6rem;
   border-radius: 5px;
+  /* `font: inherit` FIRST. It is a shorthand and resets font-size, so written
+     after the size it silently put every tab at the page's 16 px. */
+  font: inherit;
   font-size: 0.76rem;
   cursor: pointer;
   border: 1px solid #2c3a49;
   background: #141c26;
   color: #9fb0c3;
-  font: inherit;
 }
 
 .tab--on {
@@ -566,12 +583,12 @@ body {
   height: 24px;
   padding: 0 0.42rem;
   border-radius: 5px;
+  font: inherit;
   font-size: 0.73rem;
   cursor: pointer;
   border: 1px solid var(--border);
   background: #141a21;
   color: #c8d2dc;
-  font: inherit;
   white-space: nowrap;
   flex: none;
 }
@@ -657,11 +674,11 @@ body {
    -------------------------------------------------------------------------- */
 
 .stage {
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-height: var(--stage-min-h);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  min-height: 0;
 }
 
 .stage--solo {
@@ -987,6 +1004,59 @@ body {
 
 .edge--aim .edge__thumb {
   top: -4px;
+}
+
+/* --------------------------------------------------------------------------
+   Names and colours on the echo
+
+   The tint sits over the WebGL canvas and takes only its hue from the labels:
+   `mix-blend-mode: color` keeps the grey image's luminance, so speckle and
+   edges stay the renderer's. Neither layer takes the pointer.
+   -------------------------------------------------------------------------- */
+.echo__tint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: color;
+  pointer-events: none;
+}
+
+.echo__name {
+  position: absolute;
+  transform: translate(14px, 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--row-border);
+  border-radius: 4px;
+  background: rgba(13, 17, 23, 0.92);
+  color: #eaf1f8;
+  font-size: 0.74rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Past the middle of the panel the name sits to the pointer's left, so it is
+   never clipped by the panel's own edge. */
+.echo__name[data-side='left'] {
+  transform: translate(calc(-100% - 14px), 12px);
+}
+
+.echo__name-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.echo__tint-toggle {
+  position: absolute;
+  left: 10px;
+  top: 30px;
+  z-index: 2;
 }
 
 .echo__readout {
@@ -1484,6 +1554,15 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* A legend row's name: the same type, but not a control. */
+.structures__name--static {
+  cursor: default;
+}
+
+.structures__name.structures__name--static:hover {
+  color: var(--text);
 }
 
 .structures__name:hover,
