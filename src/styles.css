@@ -989,6 +989,59 @@ body {
   top: -4px;
 }
 
+/* --------------------------------------------------------------------------
+   Names and colours on the echo
+
+   The tint sits over the WebGL canvas and takes only its hue from the labels:
+   `mix-blend-mode: color` keeps the grey image's luminance, so speckle and
+   edges stay the renderer's. Neither layer takes the pointer.
+   -------------------------------------------------------------------------- */
+.echo__tint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: color;
+  pointer-events: none;
+}
+
+.echo__name {
+  position: absolute;
+  transform: translate(14px, 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--row-border);
+  border-radius: 4px;
+  background: rgba(13, 17, 23, 0.92);
+  color: #eaf1f8;
+  font-size: 0.74rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Past the middle of the panel the name sits to the pointer's left, so it is
+   never clipped by the panel's own edge. */
+.echo__name[data-side='left'] {
+  transform: translate(calc(-100% - 14px), 12px);
+}
+
+.echo__name-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.echo__tint-toggle {
+  position: absolute;
+  left: 10px;
+  top: 30px;
+  z-index: 2;
+}
+
 .echo__readout {
   position: absolute;
   left: 12px;

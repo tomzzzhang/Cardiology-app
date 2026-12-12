@@ -51,6 +51,8 @@ import { frameAt, imagingFrame, withApexFlip } from './probeFrame.ts';
 import { ECHO_STAGE_ASPECT } from './depthMarkers.ts';
 import { trackFraction, trackValue, type EdgeTrack } from './edgeAxes.ts';
 import { PROBE_HEADS, type ProbeHead } from './probeHeads.ts';
+import { labelAtScreenPoint, paintLabelTint } from './structureProbe.ts';
+import { structureColour } from '../viewer/palette.ts';
 
 /**
  * Every control the echo panel now owns, supplied by the shell.
@@ -190,6 +192,9 @@ function useHold() {
 
   return { begin, stop };
 }
+
+/** Width, in pixels, of the label tint layer. Its height follows the stage. */
+const TINT_WIDTH = 420;
 
 /** One label-above tier: a name, a pair of buttons, and the live number. */
 function Tier({ name, value, glyphs, hints, onStep, can, hold, tone, testId, disabled }: {
@@ -343,6 +348,23 @@ export default function EchoPanel({
   const drawRef = useRef<() => void>(() => {});
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   /*
+   * NAMING WHAT IS ON THE IMAGE.
+   *
+   * The 3D panel is coloured and named; the echo beside it was grey and mute,
+   * so the one question the panel exists to answer — what am I looking at —
+   * had no answer on the panel itself. The labelled volume the renderer samples
+   * already holds it. The same bytes are kept here and read on the CPU through
+   * `structureProbe.ts`, which walks the renderer's own geometry, so the name
+   * under the pointer and the tint are the image's labels and not a second
+   * opinion about them.
+   */
+  const tintRef = useRef<HTMLCanvasElement>(null);
+  const [voxels, setVoxels] = useState<Uint8Array | null>(null);
+  const [tinted, setTinted] = useState(false);
+  const [hover, setHover] = useState<{
+    id: string; name: string; colour: number; left: number; top: number; side: 'left' | 'right';
+  } | null>(null);
+  /*
    * The canvas's own aspect, measured.
    *
    * The depth dots are placed by the same polar-to-Cartesian relationship the
@@ -360,6 +382,21 @@ export default function EchoPanel({
   const shownWorkingView = AUTHORING_ENABLED ? workingView : null;
   const shownOpacity = showTransition ? Math.min(1, Math.max(0, transitionOpacity)) : 1;
   const descriptor = useMemo(() => describePack(pack), [pack]);
+  /** Label id -> the structure the pack says it is, with the 3D panel's colour. */
+  const labelled = useMemo(() => {
+    const byId = new Map(pack.meshes.structures.map((structure) => [structure.id, structure]));
+    const entries: ({ id: string; name: string; colour: number } | undefined)[] = [];
+    for (const label of pack.echo_volume?.labels ?? []) {
+      const structure = byId.get(label.structure);
+      if (!structure) continue;
+      entries[label.id] = {
+        id: structure.id,
+        name: structure.display_label,
+        colour: structureColour(structure.id, structure.blood_pool, structure.identified),
+      };
+    }
+    return entries;
+  }, [pack]);
   /*
    * The pack's authored tuning, with the Gain tier's multiplier over it.
    *
@@ -408,6 +445,7 @@ export default function EchoPanel({
         const voxels = await fetchVolume(volumeUrl, { signal: controller.signal });
         if (controller.signal.aborted) return;
         renderer.setVolume(descriptor, voxels);
+        setVoxels(voxels);
         rendererRef.current = renderer;
         setStatus({ kind: 'ready' });
       } catch (cause) {
@@ -428,6 +466,8 @@ export default function EchoPanel({
       controller.abort();
       rendererRef.current?.dispose();
       rendererRef.current = null;
+      setVoxels(null);
+      setHover(null);
     };
   }, [active, descriptor, volumeUrl, view]);
 
@@ -523,6 +563,57 @@ export default function EchoPanel({
     ? `${echoImageLabel}. Depth scale: one dot per centimetre; full depth ${(displayedFrame.depthMm / 10).toFixed(1)} centimetres.`
     : echoImageLabel;
 
+  /*
+   * Names and tint follow the image, and stand down wherever the image is not
+   * a picture of the labels: no view, off the patient (nothing is drawn), and
+   * the unauthored planes an authoring transition passes through.
+   */
+  const nameable = !blank && offSkinMm === null && status.kind === 'ready'
+    && !showTransition && voxels !== null && displayedFrame !== null;
+
+  useEffect(() => {
+    const canvas = tintRef.current;
+    if (!canvas || !tinted || !nameable || !voxels || !displayedFrame) return;
+    /*
+     * A fixed, modest width. The tint is composited with `mix-blend-mode:
+     * color`, which keeps the grey image's own luminance — the speckle and the
+     * edges stay the renderer's — and takes only hue from this layer, so the
+     * layer needs the labels' resolution and not the screen's.
+     */
+    const width = TINT_WIDTH;
+    const height = Math.max(1, Math.round(width / Math.max(aspect, 1e-3)));
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const image = context.createImageData(width, height);
+    paintLabelTint(
+      displayedFrame, descriptor, voxels, labelled.map((entry) => entry?.colour),
+      width, height, image.data,
+    );
+    context.putImageData(image, 0, 0);
+  }, [aspect, descriptor, displayedFrame, labelled, nameable, tinted, voxels]);
+
+  const nameAt = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!nameable || !voxels || !displayedFrame) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return;
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    const label = labelAtScreenPoint(displayedFrame, descriptor, voxels, x, y, box.width / box.height);
+    const entry = label === null ? undefined : labelled[label];
+    setHover(entry
+      ? {
+        ...entry,
+        left: event.clientX - box.left,
+        top: event.clientY - box.top,
+        // Past the middle the name sits to the pointer's left, inside the panel.
+        side: x > 0.5 ? 'left' as const : 'right' as const,
+      }
+      : null);
+  };
+  const shownHover = nameable ? hover : null;
+
   const apexOnPackDefault = !apexFlipped;
   /* The sector width on screen, for the row that has to say no head matches it. */
   const currentSectorDeg = Math.round(
@@ -575,7 +666,49 @@ export default function EchoPanel({
               : {})}
             role="img"
             aria-label={echoAriaLabel}
+            onPointerMove={nameAt}
+            onPointerLeave={() => setHover(null)}
+            data-hover-structure={shownHover?.id ?? ''}
           />
+        )}
+        {nameable && tinted && (
+          <canvas
+            ref={tintRef}
+            className="echo__tint"
+            style={{ opacity: shownOpacity }}
+            data-testid="echo-tint"
+            aria-hidden="true"
+          />
+        )}
+        {shownHover && (
+          <span
+            className="echo__name"
+            style={{ left: shownHover.left, top: shownHover.top }}
+            data-testid="echo-structure-name"
+            data-side={shownHover.side}
+          >
+            <span
+              className="echo__name-swatch"
+              style={{ background: `#${shownHover.colour.toString(16).padStart(6, '0')}` }}
+              aria-hidden="true"
+            />
+            {shownHover.name}
+          </span>
+        )}
+        {!blank && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={tinted}
+            className={tinted ? 'chip chip--on echo__tint-toggle' : 'chip echo__tint-toggle'}
+            onClick={() => setTinted((on) => !on)}
+            disabled={!nameable}
+            data-hint="Tint the image with the 3D model's colours. Point at the image for a name."
+            title="Colour each labelled structure on the echo the way the 3D model colours it. A teaching overlay: a real echo is grey."
+            data-testid="echo-tint-toggle"
+          >
+            Colour
+          </button>
         )}
 
         {blank && (
