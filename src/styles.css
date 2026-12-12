@@ -439,12 +439,14 @@ body {
   height: 22px;
   padding: 0 0.6rem;
   border-radius: 5px;
+  /* `font: inherit` FIRST. It is a shorthand and resets font-size, so written
+     after the size it silently put every tab at the page's 16 px. */
+  font: inherit;
   font-size: 0.76rem;
   cursor: pointer;
   border: 1px solid #2c3a49;
   background: #141c26;
   color: #9fb0c3;
-  font: inherit;
 }
 
 .tab--on {
@@ -566,12 +568,12 @@ body {
   height: 24px;
   padding: 0 0.42rem;
   border-radius: 5px;
+  font: inherit;
   font-size: 0.73rem;
   cursor: pointer;
   border: 1px solid var(--border);
   background: #141a21;
   color: #c8d2dc;
-  font: inherit;
   white-space: nowrap;
   flex: none;
 }
@@ -1537,6 +1539,15 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* A legend row's name: the same type, but not a control. */
+.structures__name--static {
+  cursor: default;
+}
+
+.structures__name.structures__name--static:hover {
+  color: var(--text);
 }
 
 .structures__name:hover,
