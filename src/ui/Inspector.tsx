@@ -89,6 +89,17 @@ export default function Inspector({
     () => groupStructures(pack, structuresLive ? query : ''),
     [pack, query, structuresLive],
   );
+  /** The Echo legend: every group, cut down to what the echo volume labels. */
+  const legend = useMemo(() => {
+    const imaged = new Set((pack.echo_volume?.labels ?? []).map((label) => label.structure));
+    return groupStructures(pack)
+      .map((group) => ({
+        ...group,
+        rows: group.rows.filter((row) => row.ids.some((id) => imaged.has(id))),
+      }))
+      .filter((group) => group.rows.length > 0);
+  }, [pack]);
+
   const total = useMemo(() => structureCount(pack), [pack]);
   const shown = groupedCount(groups);
   const isolatedLabel = visibility.isolated === null
@@ -144,11 +155,42 @@ export default function Inspector({
 
       <div className="pnl inspector__body">
         {tab === 'structures' && !structuresLive && (
-          <p className="inspector__empty" data-testid="structures-echo-note">
-            Structures are an Explore control. In Echo the sector is a claim about one probe pose
-            imaging a whole heart, so hiding a chamber would show an echo of a heart that is not
-            the heart beside it.
-          </p>
+          <div className="structures" data-testid="structure-legend">
+            {/*
+              * A LEGEND, not a control. Hiding stays Explore's, for the reason
+              * the note gives; but the colours are on screen in Echo too — on
+              * the 3D heart, and on the image when `Colour` is on — and with
+              * no list here there was no key to them. Only what the echo
+              * volume labels is listed, because only that can show on the image.
+              */}
+            <p className="inspector__empty" data-testid="structures-echo-note">
+              The colours on the model, and on the echo when Colour is on. Hiding a structure is
+              an Explore control: in Echo the sector is one probe pose imaging a whole heart.
+            </p>
+            {legend.map((group) => (
+              <div key={group.key} className="structures__group">
+                <div className="gut structures__group-head">
+                  <span>{group.label}</span>
+                </div>
+                {group.rows.map((row) => (
+                  <div
+                    key={row.key}
+                    className="structures__row"
+                    data-testid={`legend-row-${row.key}`}
+                  >
+                    <span
+                      className="structures__swatch"
+                      style={{ background: `#${row.colour.toString(16).padStart(6, '0')}` }}
+                      aria-hidden="true"
+                    />
+                    <span className="structures__name structures__name--static" title={row.label}>
+                      {row.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         )}
 
         {tab === 'structures' && structuresLive && (
