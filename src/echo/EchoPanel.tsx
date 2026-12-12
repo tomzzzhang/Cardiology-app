@@ -517,7 +517,14 @@ export default function EchoPanel({
     const observer = new ResizeObserver(() => drawRef.current());
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [view]);
+    /*
+     * `active` is a dependency because the canvas is not mounted while the
+     * panel is blank. On `view` alone, a panel that started blank and was then
+     * given the view the shell already held never attached the observer, and
+     * the backing store kept its first size: after a window resize the image
+     * was stretched to the new box.
+     */
+  }, [active, view]);
 
   /*
    * THE NEUTRAL STATE, and the panel stays for it.
@@ -558,7 +565,11 @@ export default function EchoPanel({
       ? `Simulated echocardiogram, ${shownWorkingView.label}, authoring working view`
       : offTrack
         ? 'Simulated echocardiogram, free plane, not a saved view'
-        : `Simulated echocardiogram, ${view!.name}`;
+        // `view` can be undefined for one render when a pack with fewer views
+        // replaces this one, before the shell has reset its index. `blank`
+        // covers the two uses above; this one was not behind it, and the
+        // throw took the whole page with it.
+        : `Simulated echocardiogram, ${view?.name ?? 'no view'}`;
   const echoAriaLabel = hasDepthScale
     ? `${echoImageLabel}. Depth scale: one dot per centimetre; full depth ${(displayedFrame.depthMm / 10).toFixed(1)} centimetres.`
     : echoImageLabel;
