@@ -31,7 +31,17 @@
   --strip-h: 34px;
   --inspector-w: 300px;
   --rail-w: 26px;
-  --column-w: 1240px;
+  /*
+   * The column follows the window *(owner decision, 2026-12-12)*. It was a
+   * fixed 1240 px, so each image was 457 px wide at every window size and the
+   * two together covered 38% of a 1440 x 900 window and 31.6% of 1920 x 1080.
+   * A 20 px margin either side, and a cap so an ultrawide window does not
+   * stretch the panels flat: the images are as tall as the window allows, and
+   * past 1760 px the extra width would only make them wider than tall.
+   */
+  --column-w: min(100vw - 40px, 1760px);
+  /* The least the stage may be squeezed to before the column scrolls instead. */
+  --stage-min-h: 420px;
 
   /* --- the palette ------------------------------------------------------- */
   --bg: #0d1117;
@@ -91,11 +101,12 @@ body {
 }
 
 /*
- * The centred column, widened 960 to 1240.
+ * The centred column, as wide as `--column-w` allows.
  *
- * Today's shell wasted 480 px of gutter in a 1440 window. When the inspector
- * collapses to its rail the column takes the width back rather than leaving a
- * hole where the panel was.
+ * When the inspector collapses to its rail the column takes that width back
+ * rather than leaving a hole where the panel was. It used to grow a further
+ * 120 px as well; with the column following the window there is no spare
+ * width to grow into, and the extra put the stage against the window's edge.
  */
 .shell__inner {
   width: var(--column-w);
@@ -106,16 +117,20 @@ body {
   align-items: stretch;
 }
 
-.shell__inner[data-inspector='shut'] {
-  width: calc(var(--column-w) + 120px);
-}
-
 .shell__column {
   flex-grow: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
+  /*
+   * The column scrolls rather than crush the stage. With both strips open at
+   * 1280 x 720 the two images were 23 px tall, and nothing scrolled. The stage
+   * now holds `--stage-min-h`, and whatever does not fit below it is reached
+   * by scrolling this column. With the strips shut nothing overflows, so the
+   * one-screen rule holds wherever it held before.
+   */
+  overflow-y: auto;
 }
 
 .shell__message,
@@ -659,11 +674,11 @@ body {
    -------------------------------------------------------------------------- */
 
 .stage {
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-height: var(--stage-min-h);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  min-height: 0;
 }
 
 .stage--solo {
