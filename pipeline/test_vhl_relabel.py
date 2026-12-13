@@ -240,6 +240,129 @@ class FragmentTests(unittest.TestCase):
         self.assertTrue(islands[8, 0, 0])
 
 
+class SeamTests(unittest.TestCase):
+    def _two_walls(self) -> np.ndarray:
+        """LV wall beside RV wall, meeting on a flat face at x = 12."""
+        wall = np.zeros((24, 24, 24), dtype=np.uint8)
+        _box(wall, (2, 2, 2), (12, 22, 22), subject.LV)
+        _box(wall, (12, 2, 2), (22, 22, 22), subject.RV)
+        return wall
+
+    def test_an_island_of_one_wall_inside_another_is_merged_whatever_its_size(self) -> None:
+        wall = self._two_walls()
+        _box(wall, (15, 8, 8), (19, 12, 12), subject.LV)      # 64 voxels of LV deep in the RV wall
+        merged, record = subject.merge_islands(wall)
+        self.assertTrue(np.all(merged[15:19, 8:12, 8:12] == subject.RV))
+        self.assertEqual((record["pieces"], record["voxels"]), (1, 64))
+        self.assertEqual(int(ndimage.label(merged == subject.LV)[1]), 1)
+
+    def test_a_piece_standing_alone_stays_and_a_valve_is_never_a_target(self) -> None:
+        wall = self._two_walls()
+        wall[0, 0, 0] = subject.LV                              # alone in blood
+        _box(wall, (22, 10, 10), (23, 12, 12), subject.AORTIC_VALVE)
+        wall[23, 10, 10] = subject.LV                           # held only by a valve
+        merged, record = subject.merge_islands(wall)
+        self.assertEqual(int(merged[0, 0, 0]), subject.LV)
+        self.assertEqual(int(merged[23, 10, 10]), subject.LV)
+        self.assertEqual(record["kept_pieces"], 2)
+        self.assertTrue(np.array_equal(merged == subject.AORTIC_VALVE, wall == subject.AORTIC_VALVE))
+
+    def test_an_island_goes_to_the_neighbour_it_touches_most_and_the_lower_tag_on_a_tie(self) -> None:
+        wall = np.zeros((12, 12, 12), dtype=np.uint8)
+        _box(wall, (0, 0, 0), (12, 12, 4), subject.RV)
+        _box(wall, (0, 0, 4), (12, 12, 12), subject.LA)
+        _box(wall, (4, 4, 2), (6, 6, 7), subject.LV)            # 2 x 2 x 5: two deep in RV, three in LA
+        _box(wall, (9, 9, 9), (12, 12, 12), subject.LV)          # the LV main body, 27 voxels
+        merged, _ = subject.merge_islands(wall)
+        self.assertTrue(np.all(merged[4:6, 4:6, 2:7] == subject.LA))   # more LA neighbours than RV
+
+        tie = np.zeros((12, 12, 12), dtype=np.uint8)
+        _box(tie, (0, 0, 0), (12, 12, 6), subject.LA)
+        _box(tie, (0, 0, 6), (12, 12, 12), subject.RV)
+        _box(tie, (4, 4, 5), (6, 6, 7), subject.LV)              # one layer each side of the seam
+        _box(tie, (9, 9, 0), (12, 12, 3), subject.LV)
+        merged, _ = subject.merge_islands(tie)
+        self.assertTrue(np.all(merged[4:6, 4:6, 5:7] == subject.RV))   # RV = 2 is the lower tag
+
+    def test_a_piece_behind_another_piece_settles_in_a_later_pass(self) -> None:
+        # LA main | RV sliver | LA piece | RV main: whichever goes first, nothing may be left over.
+        wall = np.zeros((6, 6, 30), dtype=np.uint8)
+        _box(wall, (0, 0, 0), (6, 6, 12), subject.LA)
+        _box(wall, (0, 0, 12), (6, 6, 13), subject.RV)
+        _box(wall, (0, 0, 13), (6, 6, 15), subject.LA)
+        _box(wall, (0, 0, 15), (6, 6, 30), subject.RV)
+        merged, record = subject.merge_islands(wall, restore=wall)
+        for tag in (subject.LA, subject.RV):
+            self.assertEqual(int(ndimage.label(merged == tag)[1]), 1)
+        self.assertEqual(record["kept_pieces"], 0)
+        self.assertEqual(record["restored_voxels"], 0)
+        self.assertGreaterEqual(record["passes"], 2)
+
+    def test_the_vote_is_strict_against_the_voxels_own_tag_and_gives_ties_to_the_lower_tag(self) -> None:
+        wall = np.zeros((9, 9, 9), dtype=np.uint8)
+        wall[4, 4, 0:9] = subject.RV                             # a 1 x 1 x 9 rod: centre sees 5 of its own
+        wall[4, 3, 2:7] = subject.LA                             # and exactly 5 LA: not strictly more
+        voted, _ = subject.majority_vote(wall, half=2, passes=1)
+        self.assertEqual(int(voted[4, 4, 4]), subject.RV)
+        wall[4, 5, 2:8] = subject.RA                             # 5 RA in the cube and 5 LA, own tag...
+        wall[4, 4, 4] = subject.PA                               # ...now a lone PA voxel: LA and RA tie at 5
+        wall[4, 4, 3] = wall[4, 4, 5] = subject.PA
+        wall[4, 4, 2] = wall[4, 4, 6] = 0
+        voted, _ = subject.majority_vote(wall, half=2, passes=1)
+        self.assertEqual(int(voted[4, 4, 4]), subject.LA)        # LA = 3 beats RA = 4 on the tie
+
+    def test_a_valve_does_not_vote_and_the_vote_takes_more_than_one_pass(self) -> None:
+        wall = np.zeros((9, 9, 9), dtype=np.uint8)
+        _box(wall, (0, 0, 0), (9, 9, 9), subject.AORTIC_VALVE)
+        wall[4, 4, 4] = subject.LV                               # one wall voxel drowned in valve
+        voted, changed = subject.majority_vote(wall)
+        self.assertTrue(np.array_equal(voted, wall))
+        self.assertEqual(changed, [0])
+
+        wedge = np.zeros((20, 20, 20), dtype=np.uint8)
+        _box(wedge, (0, 0, 0), (20, 20, 20), subject.RV)
+        _box(wedge, (0, 0, 0), (10, 20, 20), subject.LV)
+        _box(wedge, (10, 8, 0), (16, 12, 20), subject.LV)        # a 6-deep, 4-wide LV tongue into RV
+        _, changed = subject.majority_vote(wedge)
+        self.assertGreater(len([count for count in changed if count > 0]), 1)
+
+    def test_the_vote_flattens_a_ragged_seam_and_leaves_a_flat_one_alone(self) -> None:
+        flat = self._two_walls()
+        voted, changed = subject.majority_vote(flat)
+        self.assertTrue(np.array_equal(voted, flat))
+        self.assertEqual(changed, [0])
+
+        ragged = self._two_walls()
+        for y in range(4, 20, 2):                               # single-voxel teeth across the seam
+            for z in range(4, 20, 2):
+                ragged[12, y, z] = subject.LV
+                ragged[11, y + 1, z + 1] = subject.RV
+        before = subject.seam_faces(ragged)
+        voted, changed = subject.majority_vote(ragged)
+        self.assertTrue(np.array_equal(voted, flat))
+        self.assertGreater(before, subject.seam_faces(voted))
+        self.assertEqual(subject.seam_faces(voted), 20 * 20)
+
+    def test_the_vote_never_touches_a_valve_blood_or_the_tissue_mask(self) -> None:
+        wall = self._two_walls()
+        _box(wall, (10, 10, 10), (14, 14, 14), subject.MITRAL_ANNULUS)
+        _box(wall, (5, 5, 5), (8, 8, 8), 0)                     # a cavity in the LV wall
+        wall[12, 4, 4] = subject.LV
+        tidied, record = subject.tidy_seams(wall, voxel_mm3=1.0)
+        self.assertTrue(np.array_equal(tidied > 0, wall > 0))
+        self.assertTrue(np.array_equal(tidied == subject.MITRAL_ANNULUS, wall == subject.MITRAL_ANNULUS))
+        self.assertEqual(int(tidied[12, 4, 4]), subject.RV)
+        self.assertLess(record["seam_faces_after"], record["seam_faces_before"])
+
+    def test_a_loose_piece_the_vote_renamed_goes_back_to_what_it_was(self) -> None:
+        wall = self._two_walls()
+        _box(wall, (16, 0, 10), (18, 1, 12), subject.LA)        # debris one voxel clear of the RV wall
+        tidied, record = subject.tidy_seams(wall, voxel_mm3=1.0)
+        self.assertTrue(np.all(tidied[16:18, 0, 10:12] == subject.LA))
+        self.assertEqual(record["standing_alone_pieces"], 1)
+        self.assertEqual(record["standing_alone_restored_voxels"], 4)
+
+
 class InputGateTests(unittest.TestCase):
     def test_anything_but_the_round_six_volumes_is_refused(self) -> None:
         # Volumes that are nonzero, plausible, and one decimal off the pinned ones.

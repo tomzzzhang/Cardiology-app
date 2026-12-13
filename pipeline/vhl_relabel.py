@@ -65,11 +65,43 @@ What changes, and the rule for each:
    under the limit is stranded, because one sliver's best neighbour can be
    another sliver. An island that the round-6 labels already carried as a
    separate piece is the observer's own: what precedence leaves of it stays
-   as it is, whatever it touches; so does any cut-off piece at or above the
-   limit, and those are listed. On the pinned inputs this merges 2,957
-   slivers, 0.53 mL, and leaves the observer's 1,652 islands (0.41 mL) and
-   three cut-off pieces of 64 to 284 mm3; the free walls end at LV 120.8,
-   RV 108.2, LA 21.7, RA 29.4, aortic 8.1, pulmonary 10.5 mL.
+   as it is under this rule, whatever it touches; so does any cut-off piece at
+   or above the limit, and those are listed (rule 5 revisits both). On the
+   pinned inputs this merges 2,957 slivers, 0.53 mL, and leaves 1,645 islands
+   (0.41 mL; an earlier count here said 1,652, the build measures 1,645) and
+   three cut-off pieces of 64 to 284 mm3; the free walls stand at LV 120.8,
+   RV 108.2, LA 21.7, RA 29.4, aortic 8.1, pulmonary 10.5 mL until rule 5.
+
+5. SEAMS. Rules 1 to 4 leave the wall field correct in the large and ragged in
+   the small. A round-6 wall voxel carries the tag of the nearer endocardium,
+   so every seam between two wall tags is a staircase of single voxels, and
+   some 1,650 minor pieces of one tag sit inside or against another (the
+   1,645 islands and three cut-off pieces rule 4 kept among them): on the
+   model and on the coloured echo image the walls bleed into one another.
+   Rule 4 left the islands alone as the observer's own. Measured, they average
+   four voxels and follow the seams; they are the nearer-endocardium rule
+   breaking a tie, not marks anyone placed, and this rule overrides rule 4 on
+   them and on the three larger pieces. So, last of all and over tissue only:
+   (a) every face-connected piece of a chamber-wall or septum tag other than
+   that tag's main body, whatever its size, goes to the chamber-wall or septum
+   tag that most of the voxels face-adjacent to it carry, the lower tag on a
+   tie, repeated until nothing merges; a piece that touches none stays.
+   (b) ``SEAM_PASSES`` passes of a majority vote, in which a chamber-wall or
+   septum voxel takes the chamber-wall or septum tag that holds strictly more
+   of the (2 x ``SEAM_HALF_VOXELS`` + 1)^3 cube round it than its own tag
+   does, the lower tag on a tie. The vote is a fixed number of passes and is
+   NOT run until it settles: on the pinned inputs the eighth pass still moves
+   7,961 voxels, against 52,004 in the first. (c) Rule (a) again for what the
+   vote cut off, and a piece that still touches no chamber wall or septum
+   goes back to the tags it had before this rule. The four valve tags neither
+   vote nor change, no voxel changes between tissue and not-tissue, and no
+   lumen voxel moves, so the tissue, the lumens and every surface against
+   blood are exactly what they were; only where one wall's name ends and the
+   next begins moves. The vote can carry a seam at most ``SEAM_PASSES`` x
+   ``SEAM_HALF_VOXELS`` voxels (6.2 mm); what it moves in practice is the
+   record's ``relabelled_ml``. The numbers this rule produces on the pinned
+   inputs are gated in vhl_pack.py and written into the pack's own note by
+   the build, not repeated here.
 
 Tags 30 and 31 sit deliberately outside :mod:`vhl_tags`'s 11..24 vein and stub
 range; 7..10 are that module's own valve numbers.
@@ -120,6 +152,12 @@ FRAGMENT_ML = 0.05
 FLOOD_STEPS = 400
 #: The sliver merge repeats until a pass merges nothing, at most this often.
 MERGE_PASSES = 8
+#: Rule 5: the majority vote reads a cube this many voxels either side of the
+#: voxel (two voxels is 0.77 mm at the authored pitch), this many times.
+SEAM_HALF_VOXELS = 2
+SEAM_PASSES = 8
+#: Rule 5: the island merge repeats until a pass merges nothing, at most this often.
+ISLAND_PASSES = 16
 
 _FACE = ndimage.generate_binary_structure(3, 1)
 
@@ -434,6 +472,173 @@ def _merge_pass(
 
 
 # --------------------------------------------------------------------------- #
+# 5. seams                                                                     #
+# --------------------------------------------------------------------------- #
+
+
+def seam_faces(wall: np.ndarray) -> int:
+    """How many voxel faces separate two different wall tags."""
+    total = 0
+    for axis in range(3):
+        head = np.moveaxis(wall, axis, 0)[:-1]
+        tail = np.moveaxis(wall, axis, 0)[1:]
+        total += int(np.count_nonzero((head > 0) & (tail > 0) & (head != tail)))
+    return total
+
+
+def merge_islands(wall: np.ndarray, restore: np.ndarray | None = None) -> tuple[np.ndarray, dict[str, int]]:
+    """Give every minor piece of a chamber-wall or septum tag to its neighbour.
+
+    A minor piece is a face-connected component other than its tag's largest.
+    It goes to the chamber-wall or septum tag that most of the voxels
+    face-adjacent to it carry, the lower tag on a tie, read from the field as
+    it stands at that moment. One piece's best neighbour can be another minor
+    piece, so the pass repeats until it merges nothing (at most
+    ``ISLAND_PASSES`` times, and a field that has not settled by then is
+    refused). A valve tag is never a target, so the valves stay exactly as
+    rule 3 drew them. What the last pass still finds is a piece that touches
+    no other chamber wall or septum (tissue standing alone in blood, or a piece
+    only a valve holds on to): it stays what it is, or, when ``restore`` is
+    given, goes back to the tags that field has there, because the vote can
+    rename such a piece after a wall it lies near and does not touch.
+    """
+    merged = wall
+    record = {"pieces": 0, "voxels": 0, "passes": 0,
+              "kept_pieces": 0, "kept_voxels": 0, "restored_voxels": 0}
+    for _ in range(ISLAND_PASSES):
+        merged, pieces, voxels, kept = _island_pass(merged)
+        record["passes"] += 1
+        record["pieces"] += pieces
+        record["voxels"] += voxels
+        if pieces == 0:
+            break
+    else:
+        raise SystemExit(f"the island merge did not settle within {ISLAND_PASSES} passes")
+    record["kept_pieces"] = len(kept)
+    for box, fragment in kept:
+        record["kept_voxels"] += int(np.count_nonzero(fragment))
+        if restore is not None:
+            record["restored_voxels"] += int(np.count_nonzero(restore[box][fragment] != merged[box][fragment]))
+            merged[box][fragment] = restore[box][fragment]
+    return merged, record
+
+
+def _island_pass(
+    wall: np.ndarray,
+) -> tuple[np.ndarray, int, int, list[tuple[tuple[slice, ...], np.ndarray]]]:
+    """One pass of the island merge: the field, pieces and voxels merged, pieces kept."""
+    merged = wall.copy()
+    voting = CHAMBER_TAGS + SEPTUM_TAGS
+    pieces = 0
+    voxels = 0
+    kept: list[tuple[tuple[slice, ...], np.ndarray]] = []
+    for tag in voting:
+        labelled, count = ndimage.label(wall == tag, structure=_FACE)
+        if count <= 1:
+            continue
+        sizes = np.bincount(labelled.ravel())
+        sizes[0] = 0
+        main = int(np.argmax(sizes))
+        boxes = ndimage.find_objects(labelled)
+        for piece in range(1, count + 1):
+            if piece == main:
+                continue
+            box = tuple(slice(max(part.start - 1, 0), min(part.stop + 1, size))
+                        for part, size in zip(boxes[piece - 1], wall.shape))
+            fragment = labelled[box] == piece
+            halo = ndimage.binary_dilation(fragment, _FACE) & ~fragment
+            neighbours = merged[box][halo]          # the field as it stands, earlier merges included
+            neighbours = neighbours[(neighbours != tag) & np.isin(neighbours, voting)]
+            if neighbours.size == 0:
+                kept.append((box, fragment))
+                continue
+            merged[box][fragment] = int(np.argmax(np.bincount(neighbours)))  # first maximum: lower tag
+            pieces += 1
+            voxels += int(sizes[piece])
+    return merged, pieces, voxels, kept
+
+
+def majority_vote(wall: np.ndarray, half: int = SEAM_HALF_VOXELS,
+                  passes: int = SEAM_PASSES) -> tuple[np.ndarray, list[int]]:
+    """Straighten the seams between chamber-wall and septum tags.
+
+    Each pass counts, for every voxel, how many voxels of each chamber-wall and
+    septum tag lie in the cube ``half`` voxels either side of it, in exact
+    integer arithmetic. A chamber-wall or septum voxel takes the tag with the
+    highest count when that count is strictly above its own tag's; the lower
+    tag wins a tie between challengers. Valve tags and everything that is not
+    tissue neither vote nor change. Returns the field and the voxels each pass
+    changed.
+    """
+    voting = CHAMBER_TAGS + SEPTUM_TAGS
+    movable = np.isin(wall, voting)
+    if not movable.any():
+        return wall.copy(), []
+    occupied = np.argwhere(movable)
+    low = np.maximum(occupied.min(axis=0) - half, 0)
+    high = np.minimum(occupied.max(axis=0) + half + 1, wall.shape)
+    box = tuple(slice(int(a), int(b)) for a, b in zip(low, high))
+    field_ = wall[box].copy()
+    movable = movable[box]
+    kernel = np.ones(2 * half + 1, dtype=np.int16)
+    changed_per_pass: list[int] = []
+    for _ in range(passes):
+        best = np.zeros(field_.shape, dtype=np.int16)
+        winner = field_.copy()
+        own = np.zeros(field_.shape, dtype=np.int16)
+        for tag in voting:
+            mask = field_ == tag
+            if not mask.any():
+                continue
+            count = mask.astype(np.int16)
+            for axis in range(3):
+                count = ndimage.convolve1d(count, kernel, axis=axis, mode="constant", cval=0)
+            own[mask] = count[mask]
+            higher = count > best
+            best[higher] = count[higher]
+            winner[higher] = tag
+        change = movable & (winner != field_) & (best > own)
+        changed = int(np.count_nonzero(change))
+        changed_per_pass.append(changed)
+        if changed == 0:
+            break
+        field_[change] = winner[change]
+    result = wall.copy()
+    result[box] = field_
+    return result, changed_per_pass
+
+
+def tidy_seams(wall: np.ndarray, voxel_mm3: float) -> tuple[np.ndarray, dict[str, Any]]:
+    """Rule 5: merge the islands, straighten the seams, merge what that cut off."""
+    faces_before = seam_faces(wall)
+    tidied, islands = merge_islands(wall)
+    tidied, changed_per_pass = majority_vote(tidied)
+    tidied, stranded = merge_islands(tidied, restore=wall)
+    pieces = {}
+    for tag in CHAMBER_TAGS + SEPTUM_TAGS:
+        pieces[int(tag)] = int(ndimage.label(tidied == tag, structure=_FACE)[1])
+    record = {
+        "half_voxels": SEAM_HALF_VOXELS,
+        "passes": len(changed_per_pass),
+        "vote_settled": bool(changed_per_pass) and changed_per_pass[-1] == 0,
+        "islands_merged": islands["pieces"],
+        "islands_merged_ml": round(islands["voxels"] * voxel_mm3 / 1000.0, 3),
+        "vote_changed_voxels": changed_per_pass,
+        "stranded_merged": stranded["pieces"],
+        "stranded_merged_ml": round(stranded["voxels"] * voxel_mm3 / 1000.0, 3),
+        "standing_alone_pieces": stranded["kept_pieces"],
+        "standing_alone_ml": round(stranded["kept_voxels"] * voxel_mm3 / 1000.0, 3),
+        "standing_alone_restored_voxels": stranded["restored_voxels"],
+        "relabelled_ml": round(_ml(tidied != wall, voxel_mm3), 2),
+        "tissue_ml": round(_ml(wall > 0, voxel_mm3), 1),
+        "seam_faces_before": faces_before,
+        "seam_faces_after": seam_faces(tidied),
+        "pieces_per_tag": pieces,
+    }
+    return tidied, record
+
+
+# --------------------------------------------------------------------------- #
 # the derivation                                                               #
 # --------------------------------------------------------------------------- #
 
@@ -469,7 +674,7 @@ def derive(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
     tissue = wall > 0
     report: dict[str, Any] = {}
 
-    log("round 7, 1/4: enclosed blood", flush=True)
+    log("round 7, 1/5: enclosed blood", flush=True)
     lumen, outside, blood = fill_enclosed_blood(lumen, tissue, voxel_mm3)
     if not blood["flood_front_empty"]:
         raise SystemExit(f"the enclosed-blood flood did not finish within {FLOOD_STEPS} steps")
@@ -482,7 +687,7 @@ def derive(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
     distance_out = _distance_mm(outside, pitch)
     del outside
 
-    log("round 7, 2/4: septa", flush=True)
+    log("round 7, 2/5: septa", flush=True)
     ivs = septum(lumen, tissue, distance_out, LV, RV, 16.0, 2.0, 2, pitch)
     ias = septum(lumen, tissue, distance_out, LA, RA, 8.0, 1.5, 1, pitch, exclude=ivs)
     report["septa"] = {
@@ -496,7 +701,7 @@ def derive(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
         f"{report['septa']['ivs_from_rv_wall_ml']}); interatrial septum {report['septa']['ias_ml']} mL",
         flush=True)
 
-    log("round 7, 3/4: valves", flush=True)
+    log("round 7, 3/5: valves", flush=True)
     aortic = semilunar_valve(lumen, tissue, distance_out, AORTA, LV, pitch)
     pulmonary = semilunar_valve(lumen, tissue, distance_out, PA, RV, pitch)
     del distance_out
@@ -525,7 +730,7 @@ def derive(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
         f"tricuspid annulus {report['valves']['tricuspid_annulus_ml']} mL "
         f"(orifice {report['valves']['tricuspid_orifice_cm2']} cm2)", flush=True)
 
-    log("round 7, 4/4: precedence", flush=True)
+    log("round 7, 4/5: precedence", flush=True)
     islands_before = round6_islands(wall)
     new_wall = wall.copy()
     new_wall[ivs] = INTERVENTRICULAR_SEPTUM
@@ -544,6 +749,21 @@ def derive(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
         f"({kept['pre_existing_islands']['ml']} mL), {kept['over_limit']['pieces']} cut-off piece(s) at or "
         f"over the limit ({kept['over_limit']['ml']} mL), {kept['no_wall_neighbour']['pieces']} with no wall "
         f"neighbour ({kept['no_wall_neighbour']['ml']} mL)", flush=True)
+
+    log("round 7, 5/5: seams", flush=True)
+    before_seams = new_wall
+    new_wall, seams = tidy_seams(before_seams, voxel_mm3)
+    for tag in VALVE_TAGS:
+        if not np.array_equal(new_wall == tag, before_seams == tag):
+            raise SystemExit(f"the seam rule changed valve tag {tag}")
+    del before_seams
+    report["seams"] = seams
+    log(f"  merged {seams['islands_merged']} island(s), {seams['islands_merged_ml']} mL; the vote "
+        f"changed {sum(seams['vote_changed_voxels'])} voxel(s) in {len(seams['vote_changed_voxels'])} "
+        f"pass(es); merged {seams['stranded_merged']} piece(s) it cut off; {seams['relabelled_ml']} mL of "
+        f"{seams['tissue_ml']} mL relabelled; seam faces {seams['seam_faces_before']} -> "
+        f"{seams['seam_faces_after']}; {seams['standing_alone_pieces']} piece(s) standing alone "
+        f"({seams['standing_alone_ml']} mL)", flush=True)
 
     if not np.array_equal(new_wall > 0, tissue):
         raise SystemExit("round-7 wall labels do not cover exactly the round-6 tissue")

@@ -80,19 +80,26 @@ INPUT_SHA256 = {
 # pulmonary valve 0.98; merging the 2,956 slivers (0.53 mL) that precedence
 # strands moves a net 0.29 mL into the interventricular septum and 0.22 mL into
 # the interatrial septum, mostly single voxels off the ventricular and atrial walls.
+#
+# Rule 5 then straightens the seams between wall structures (minor pieces merged
+# and eight passes of a majority vote, about 8.8 mL of 364.1 mL renamed). Before it the
+# gated figures were LV free wall 120.8, RV free wall 108.2, LA 21.7, aortic
+# wall 8.1, pulmonary artery wall 10.5, interventricular septum 56.2 and
+# interatrial septum 5.1; the values below are what it leaves. The valve
+# structures and every lumen are untouched by it.
 EXPECTED_LUMEN_ML = (88.2, 158.0, 37.4, 77.0, 11.6, 21.0)
 EXPECTED_WALL_ML = {
-    1: 120.8, 2: 108.2, 3: 21.7, 4: 29.4, 5: 8.1, 6: 10.5,
-    INTERVENTRICULAR_SEPTUM: 56.2, INTERATRIAL_SEPTUM: 5.1,
+    1: 121.2, 2: 108.4, 3: 21.9, 4: 29.4, 5: 8.0, 6: 10.3,
+    INTERVENTRICULAR_SEPTUM: 55.6, INTERATRIAL_SEPTUM: 5.3,
     MITRAL_ANNULUS: 0.86, TRICUSPID_ANNULUS: 1.48, AORTIC_VALVE: 0.75, PULMONARY_VALVE: 0.99,
 }
 #: LV free wall : RV free wall, and (LV free wall + interventricular septum) :
 #: RV free wall, both to two decimals. The first is what the model shows a
 #: learner; the second is the ASE/EACVI mass convention, in which the septum
-#: belongs to the left ventricle. (1.12 and 1.63 by the rules alone; the merge
-#: above moves the second to 1.64.)
+#: belongs to the left ventricle. (1.12 and 1.63 by rules 1 to 3 alone; the
+#: sliver merge moves the second to 1.64 and the seam rule back to 1.63.)
 EXPECTED_FREE_WALL_RATIO = 1.12
-EXPECTED_LV_MASS_RATIO = 1.64
+EXPECTED_LV_MASS_RATIO = 1.63
 
 # The rows carry source coordinates into pack coordinates
 # (x = patient-left, y = cardiac basal, z = cardiac anterior).  They are
@@ -671,9 +678,11 @@ def wall_record(tag: int, topology: dict[str, Any], relabel: dict[str, Any]) -> 
             f"One observer authored tag {tag} as {authored_as} in wall-labels-current.npz. The "
             "source STL contains no chamber tags or named groups; this identity and the decision "
             "that the structure is tissue rather than a lumen cast come from those marks. What "
-            f"ships is that tag less what pipeline/vhl_relabel.py took out of it by rule, measured: "
+            f"ships is that tag as pipeline/vhl_relabel.py's rules leave it; what they took out of it, measured: "
             + ", ".join(to_structures)
-            + (f", and {to_walls:g} mL of slivers merged into neighbouring walls" if to_walls else "")
+            + (f", and {to_walls:g} mL of slivers, islands and seam voxels given to neighbouring "
+               "walls" if to_walls else "")
+            + "; the seam rule also moved voxels into it from the walls beside it"
             + f"; {volume} mL."
         )
     else:
@@ -683,7 +692,10 @@ def wall_record(tag: int, topology: dict[str, Any], relabel: dict[str, Any]) -> 
             "decided by rule in pipeline/vhl_relabel.py, from that tissue mask and the "
             f"blood-filled lumen field, as {DERIVED_WALL_RULES[tag]}. It also carries the slivers "
             "of neighbouring wall tag "
-            f"that taking it out of the wall stranded on it; {volume} mL."
+            "that taking it out of the wall stranded on it"
+            + ("" if tag in VALVE_TAGS else ", and its seams with the walls beside it were "
+               "straightened by the majority vote of that module's rule 5")
+            + f"; {volume} mL."
         )
     return _structure(details["slug"], details["label"], False, evidence, topology)
 
@@ -716,7 +728,7 @@ def modification_note_text(
     previous_version, carried_views = carried
     views_text = (
         f"VIEWS: the {len(carried_views)} authored Draft views of v{previous_version} are carried "
-        "over unchanged; their structures[] lists were measured against that revision's twelve "
+        "over unchanged; their structures[] lists were measured against v0.1.2's twelve "
         "structures and do not name the septa or the valve structures. "
         if carried_views else ""
     )
@@ -736,6 +748,7 @@ def modification_note_text(
         if new_contacts else "No lumen gained a neighbour. "
     )
     fragments = relabel["fragments"]
+    seams = relabel["seams"]
     structures = refinement["structures"]
     debris_pieces = sum(record["debris_dropped"] for record in structures.values())
     debris_mm3 = sum(record["debris_mm3"] for record in structures.values())
@@ -781,7 +794,22 @@ def modification_note_text(
         "named annulus, never valve. Valve tissue takes precedence over septa, "
         f"septa over chamber walls; {fragments['merged_pieces']:,} slivers "
         f"({fragments['merged_ml']} mL) that precedence stranded were merged into the wall they "
-        "touch most. The atrioventricular boundaries are the round-6 least-squares discs "
+        "touch most. SEAMS (rule 5): the wall field those rules leave is ragged where one wall "
+        "structure meets the next, because a round-6 wall voxel carries the tag of the nearer "
+        f"endocardium. {seams['islands_merged']:,} minor pieces of a wall tag, cut off from "
+        f"that tag's main body ({seams['islands_merged_ml']} mL), were given to the wall they "
+        f"touch most, and {seams['passes']} passes of a majority vote over a "
+        f"{2 * seams['half_voxels'] + 1}^3-voxel cube straightened the seams between chamber "
+        "walls and septa (a fixed number of passes, "
+        + ("settled" if seams["vote_settled"] else
+           f"not run to rest: the last still moved {seams['vote_changed_voxels'][-1]:,} voxels")
+        + "); the four valve structures neither vote nor change. "
+        f"{seams['relabelled_ml']} mL of {seams['tissue_ml']} mL of tissue changed its name and "
+        f"the seams fell from {seams['seam_faces_before']:,} voxel faces to "
+        f"{seams['seam_faces_after']:,}. No voxel changed between tissue and blood, so every "
+        "surface against a cavity or the outside is where it was; only where one wall's name "
+        "ends and the next begins moved, by rule and not by anatomy. "
+        "The atrioventricular boundaries are the round-6 least-squares discs "
         "(RA/RV flat to 0.1 mm, LA/LV to 0.7 mm) and were not moved: sliding each along its "
         "normal finds the mitral disc within 0.15 cm2 of the narrowest channel and the tricuspid "
         "disc 1.1 cm2 above a local minimum 10 mm on the atrial side, where a move would hand "
@@ -914,7 +942,7 @@ def build_pack(
                 "six lumen and six wall identities hand-seeded by one observer, the two septa "
                 "and four valve structures derived from those labels by stated geometric rules"
             ),
-            "pack_version": "0.2.0",
+            "pack_version": "0.3.0",
             "schema_version": "0.1",
         },
         "provenance": source_provenance(modification_note, chain),

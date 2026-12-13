@@ -49,8 +49,11 @@ const GEOMETRY_BUDGET_BYTES = 15_000_000;
  */
 const OVER_BUDGET_EXCEPTIONS: Readonly<Record<string, string>> = {
   'normal-vhl-heart0102-chambers':
-    'About 49.2 MB of refined surfaces for eighteen structures, 1.78 million triangles ' +
-    'after the split, from an authored 384^3 partition. Since v0.2.0 pipeline/vhl_pack.py ' +
+    'About 51.7 MB of refined surfaces for eighteen structures, 1.87 million triangles ' +
+    'after the split, from an authored 384^3 partition (49.2 MB and 1.78 million at v0.2.0; ' +
+    'v0.3.0 straightened the seams between wall structures, which freed decimation budget ' +
+    'for the surfaces against blood, and every one of those faces is written twice). ' +
+    'Since v0.2.0 pipeline/vhl_pack.py ' +
     'refines the partition as one welded mesh and decimates it globally to 1,200,000 faces ' +
     'with the structure labels carried (owner decision, 2026-09-02: refine and decimate rather ' +
     'than keep six million triangles); every face two structures share is written to both, ' +
