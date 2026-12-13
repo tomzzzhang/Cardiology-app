@@ -4,9 +4,9 @@
   "display_name": "Fitted reference chest \u2014 BodyParts3D scaled to this heart",
   "pack_binding": {
     "pack_id": "normal-vhl-heart0102-chambers",
-    "pack_version": "0.2.0",
+    "pack_version": "0.3.0",
     "pack_schema_version": "0.1",
-    "pack_json_sha256": "a59841d470a7d5c0e0cc3cf2f5eab5a7c1db8dc8beacfacbc5577e12f46a47ab"
+    "pack_json_sha256": "36092c4f5dbf2d81cce4ab4a39cd2205264cc6ec78b73bef17465ed83c2d8fb5"
   },
   "body_frame": {
     "patient_left": [
