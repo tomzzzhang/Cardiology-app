@@ -138,7 +138,7 @@ class MetadataPolicyTests(unittest.TestCase):
             self.assertNotIn("valve", by_id[label]["display_label"].lower())
         labels = {entry["id"]: entry["structure"] for entry in self.pack["echo_volume"]["labels"]}
         self.assertEqual(labels, {tag: details["slug"] for tag, details in subject.WALLS.items()})
-        self.assertEqual(self.pack["meta"]["pack_version"], "0.2.0")
+        self.assertEqual(self.pack["meta"]["pack_version"], "0.3.0")
         self.assertEqual(len(self.pack["views"]), 11)
 
 

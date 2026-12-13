@@ -196,8 +196,11 @@ normal chip brightness, an ON toggle is brighter still. Off is the only one of t
 STATE rather than an invitation, so it is the one that recedes. `chip--off`, a quarter opaque,
 remains what "unavailable in this mode" looks like and is a different question.
 
-The centred column is 1240 px, everything fits one 1440 x 900 screen, and only the inspector's list
-scrolls. The two panels share one skeleton: 32 px caption, `flex` image, 120 px shelf, 28 px
+The centred column follows the window: `min(100vw - 40px, 1760px)` *(owner decision, 2026-12-12;
+it was a fixed 1240 px, which held each image at 457 px wide at every window size)*. With both
+strips shut everything fits one screen and only the inspector's list scrolls. With a strip open
+the stage holds a 420 px minimum and the column scrolls for the rest, rather than crushing the
+two images. The two panels share one skeleton: 32 px caption, `flex` image, 120 px shelf, 28 px
 controls, 10 px inset, escape hatch bottom-right of each shelf. `tests/visual/viewer.spec.ts`
 measures all of it.
 

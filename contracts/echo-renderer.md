@@ -144,6 +144,22 @@ Every simulated frame is labelled **simulated**, with provenance one tap away. S
 (shelled myocardium, sculpted leaflets, interface-only pericardium) stays flagged as stylized — the
 renderer must not present it as sourced anatomy.
 
+## Names and colours on the image
+
+The panel can say what a point of the image is. `src/echo/structureProbe.ts` maps a canvas point
+to the label the volume holds there, through the same geometry the display and scan passes use
+(sector mapping, scanline direction, clamped nearest-voxel sampling), on the CPU and without
+reading pixels back. Two things are built on it, both in `EchoPanel`:
+
+- **A name under the pointer**: the structure's `display_label` and its 3D-panel colour.
+- **`Colour`**: a switch on the image that tints each labelled structure with
+  `structureColour()`, composited with `mix-blend-mode: color` so the luminance stays the
+  renderer's. It is a teaching overlay and is off by default; a real echo is grey.
+
+Both stand down when there is no view, when the transducer is off the patient, and during an
+authoring transition. Label 0 has no name: a chamber's blood carries no label in the current
+packs, so pointing at a cavity names nothing.
+
 ## Platform bar
 
 The renderer accepts a valid saved or working pose, produces deterministic labelled output, keeps

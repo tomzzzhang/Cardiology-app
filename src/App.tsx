@@ -117,6 +117,15 @@ function requestedViewIndex(pack: LoadedPack['pack']): number {
   return Number.isInteger(index) && index >= 0 && index < pack.views.length ? index : 0;
 }
 
+/** Whether `?view=` names a view this pack actually has, by id or by index. */
+function requestedViewExists(pack: LoadedPack['pack']): boolean {
+  const requested = requestedView();
+  if (requested === null) return false;
+  if (pack.views.some((view) => view.view_id === requested)) return true;
+  const index = Number.parseInt(requested, 10);
+  return /^\d+$/.test(requested) && index < pack.views.length;
+}
+
 /**
  * What `?mode=` means when it is absent — and the two builds mean different
  * things by it *(owner decision, 2026-08-23)*.
@@ -415,9 +424,9 @@ export default function App() {
     const index = requestedViewIndex(loadedPack);
     setViewIndex(index);
     setScrub(sweepHomeT(loadedPack.views[index]?.sweep));
-    setImagingViewActive(
-      !AUTHORING_ENABLED || (requestedView() !== null && loadedPack.views.length > 0),
-    );
+    // A link naming a view this pack does not have opens the neutral screen,
+    // not the first view under a name nobody asked for.
+    setImagingViewActive(!AUTHORING_ENABLED || requestedViewExists(loadedPack));
   }, [loadedPack]);
 
   const view = loadedPack?.views[viewIndex];
@@ -439,11 +448,19 @@ export default function App() {
    */
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    /*
+     * Not while the pack is still loading. This effect runs on mount, before
+     * there is a pack, and it used to delete `view` then — so by the time the
+     * pack arrived and asked what the link had named, the answer was gone. A
+     * `?view=` link and a plain reload both opened the neutral screen. The same
+     * wait lets a model switch carry the view across when the new pack has it.
+     */
+    if (loadedPack === null) return;
     const url = new URL(window.location.href);
     if (view === undefined || !imagingViewActive) url.searchParams.delete('view');
     else url.searchParams.set('view', view.view_id);
     window.history.replaceState(null, '', url);
-  }, [view, imagingViewActive]);
+  }, [loadedPack, view, imagingViewActive]);
 
   /**
    * Whether the probe has ACTUALLY left the track, not merely whether it is
