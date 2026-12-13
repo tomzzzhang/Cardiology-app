@@ -68,6 +68,37 @@ export const PALETTE: Record<string, number> = {
   'right-inferior-pulmonary-vein-border': 0xe0a33c,
   'left-atrial-appendage-inlet': 0xe0a33c,
   'left-atrial-appendage-border': 0xe0a33c,
+
+  /*
+   * THE SEPTA AND VALVES OF THE CHAMBER-LABELLED PACK. *(Added 2026-12-12.)*
+   *
+   * `normal-vhl-heart0102-chambers` names six wall structures the palette did
+   * not: two septa, two annuli and two semilunar valves. They are identified,
+   * so they fell to the derived band, which is muted BY DESIGN so that it can
+   * make no claim about sides. On this pack that was the wrong answer. The
+   * interventricular septum is the largest wall after the two free walls and
+   * lies between the red one and the blue one; a faded mauve there, beside the
+   * aorta's violet, read as the two ventricles and the aorta bleeding into one
+   * another, and the interatrial septum's slate blue read as right ventricle.
+   *
+   * The four valve structures take the ring colour of the valve they belong to
+   * exactly, as the atrial inlets take their atrium's: no new colour value,
+   * and the same pairing rule as above. The two septa are peers of the chamber
+   * walls and get colours of their own, found by search rather than by eye:
+   * the only candidates kept were those at least 10 dE2000 from every existing
+   * palette colour AFTER the beam dim, and 14 at full brightness (from the
+   * blood pool and the unnamed grey as well). Indigo for the interventricular
+   * septum sits between left red and right blue on the short way round the hue
+   * circle and is clear of the aorta's violet; the interatrial septum's dusty
+   * rose is clear of both atria. Neither adds a pair to the five that
+   * `tests/unit/beamDim.test.ts` pins below its threshold.
+   */
+  'interventricular-septum': 0x6440f0,
+  'interatrial-septum': 0xc48884,
+  'mitral-annulus': 0xf2d98a,
+  'tricuspid-annulus': 0x9fe0b4,
+  'aortic-valve-leaflets': 0xe7a8e7,
+  'pulmonary-valve-cusps': 0x8fdcd6,
 };
 
 export const BLOOD_POOL_COLOUR = 0x8fbcd8;
