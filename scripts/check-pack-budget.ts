@@ -49,6 +49,10 @@ const GEOMETRY_BUDGET_BYTES = 15_000_000;
  */
 const OVER_BUDGET_EXCEPTIONS: Readonly<Record<string, string>> = {
   'normal-vhl-heart0102-chambers':
+    'SIDE BUILD 0.4.0-fine.1 (branch side/heart0102-finer-structures): about 48.5 MB for ' +
+    'thirty-one structures, 1.73 million triangles after the split; the thirteen finer ' +
+    'structures add interfaces inside the walls, which the same 1,200,000-face decimation ' +
+    'pays for elsewhere. The reviewed chamber pack it was built from, v0.3.0, measured: ' +
     'About 51.7 MB of refined surfaces for eighteen structures, 1.87 million triangles ' +
     'after the split, from an authored 384^3 partition (49.2 MB and 1.78 million at v0.2.0; ' +
     'v0.3.0 straightened the seams between wall structures, which freed decimation budget ' +

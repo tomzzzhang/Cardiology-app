@@ -99,7 +99,7 @@ SEPTUM = 30
 LV_INTRACAVITARY, RV_INTRACAVITARY = 52, 53
 LV_ANTEROLATERAL_PAPILLARY, LV_POSTEROMEDIAL_PAPILLARY = 50, 51
 RV_ANTERIOR_PAPILLARY, RV_SEPTOMARGINAL = 55, 54
-UNNAMED_THICK_BODY = 58
+UNNAMED_THICK_BODY, RV_UNNAMED_THICK_BODY = 58, 59
 APPENDAGE_WALL = 60
 APPENDAGE, RIGHT_SINUS, LEFT_SINUS, NONCORONARY_SINUS = 40, 41, 42, 43
 ASCENDING_AORTA, ROOT_UNASSIGNED = 44, 45
@@ -112,7 +112,8 @@ TISSUE_NAMES = {
     LV_POSTEROMEDIAL_PAPILLARY: "posteromedial papillary muscle",
     RV_ANTERIOR_PAPILLARY: "anterior papillary muscle of the right ventricle (candidate)",
     RV_SEPTOMARGINAL: "septomarginal trabeculation (candidate)",
-    UNNAMED_THICK_BODY: "thick intracavitary body, unnamed",
+    UNNAMED_THICK_BODY: "thick intracavitary body of the left ventricle, unnamed",
+    RV_UNNAMED_THICK_BODY: "thick intracavitary body of the right ventricle, unnamed",
     APPENDAGE_WALL: "left atrial appendage wall (distal part)",
 }
 LUMEN_NAMES = {
@@ -379,8 +380,8 @@ def ventricles(lumen: np.ndarray, wall: np.ndarray, frame: Frame, voxel_mm3: flo
             body.update(frame.named(body["mask"], centre))
             body["touches_septum_faces"] = _touches(body["mask"], (wall == SEPTUM) & ~intra)
             body["touches_free_wall_faces"] = _touches(body["mask"], compact)
-            body["name"] = TISSUE_NAMES[UNNAMED_THICK_BODY]
-            body["code"] = UNNAMED_THICK_BODY
+            body["code"] = UNNAMED_THICK_BODY if tag == LV else RV_UNNAMED_THICK_BODY
+            body["name"] = TISSUE_NAMES[body["code"]]
         persistent = [b for b in bodies if b["persistent"]]
         if tag == LV:
             record["naming"] = _name_lv(persistent)
@@ -656,6 +657,95 @@ def survey(lumen: np.ndarray, wall: np.ndarray, pitch: float, voxel_mm3: float,
         "blood": {LUMEN_NAMES[c]: _ml(fine_lumen == c, voxel_mm3) for c in sorted(LUMEN_NAMES) if (fine_lumen == c).any()},
     }
     return fine_tissue, fine_lumen, report
+
+
+# --------------------------------------------------------- into the pack's fields
+
+#: Survey code -> tag in the side pack's wall field (and so in its echo volume).
+#: Unnamed thick bodies stay with the unsorted tissue of their ventricle.
+PACK_WALL_TAG = {
+    LV_ANTEROLATERAL_PAPILLARY: 32, LV_POSTEROMEDIAL_PAPILLARY: 33,
+    LV_INTRACAVITARY: 34, UNNAMED_THICK_BODY: 34,
+    RV_ANTERIOR_PAPILLARY: 35, RV_SEPTOMARGINAL: 36,
+    RV_INTRACAVITARY: 37, RV_UNNAMED_THICK_BODY: 37,
+    APPENDAGE_WALL: 38,
+}
+#: Survey code -> tag in the side pack's lumen field. The tubular aorta and the
+#: pulmonary trunk keep their chamber tags; a piece the survey could not name does too.
+PACK_LUMEN_TAG = {
+    APPENDAGE: 40, RIGHT_SINUS: 41, LEFT_SINUS: 42, NONCORONARY_SINUS: 43,
+    PA_RIGHT_PIECE: 47, PA_LEFT_PIECE: 48,
+}
+#: A piece of a fine tissue label smaller than this goes back to the wall it came from.
+PIECE_MM3 = 2.0
+#: Taking the fine labels out strands crumbs of the coarse wall among them. A
+#: crumb under this size joins the fine label it touches most (the same floor
+#: `vhl_relabel.FRAGMENT_ML` uses for the same purpose).
+STRANDED_ML = 0.05
+
+
+def apply_to_fields(lumen: np.ndarray, wall: np.ndarray, fine_tissue: np.ndarray, fine_lumen: np.ndarray,
+                    voxel_mm3: float) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """The survey written into copies of the two fields, for a pack that shows it.
+
+    Tissue: each fine label takes its tag; pieces under `PIECE_MM3` are left in
+    the coarse wall, so the display carries no specks. Blood: each fine label
+    keeps only its largest piece; root voxels the sector growth could not reach
+    join the sector they touch. The tissue mask and the blood mask are unchanged.
+    """
+    new_wall, new_lumen = wall.copy(), lumen.copy()
+    floor = int(np.ceil(PIECE_MM3 / voxel_mm3))
+    record: dict[str, Any] = {"piece_floor_mm3": PIECE_MM3, "wall": {}, "lumen": {}}
+    for tag in sorted(set(PACK_WALL_TAG.values())):
+        codes = [code for code, target in PACK_WALL_TAG.items() if target == tag]
+        mask = np.isin(fine_tissue, codes)
+        kept = np.zeros(mask.shape, dtype=bool)
+        pieces = _pieces(mask, floor)
+        for piece in pieces:
+            kept |= piece
+        new_wall[kept] = tag
+        from_tags = {int(t): _ml(kept & (wall == t), voxel_mm3) for t in np.unique(wall[kept])} if kept.any() else {}
+        record["wall"][tag] = {"ml": _ml(kept, voxel_mm3), "pieces": len(pieces),
+                               "left_in_coarse_wall_ml": _ml(mask & ~kept, voxel_mm3), "taken_from_wall_ml": from_tags}
+    fine_tags = sorted(set(PACK_WALL_TAG.values()))
+    stranded_floor = int(STRANDED_ML * 1000.0 / voxel_mm3)
+    moved: dict[str, float] = {}
+    for coarse in (int(t) for t in np.unique(wall) if t and (new_wall[wall == t] != t).any()):
+        for piece in _pieces(new_wall == coarse)[1:]:
+            if int(piece.sum()) >= stranded_floor:
+                continue
+            box = _bbox(piece, 1)
+            rim = ndimage.binary_dilation(piece[box], structure=_FACE) & ~piece[box]
+            touching = np.bincount(new_wall[box][rim], minlength=256)
+            best = max(fine_tags, key=lambda tag: (int(touching[tag]), -tag))
+            if touching[best] == 0 or (wall[box][piece[box]] != coarse).any():
+                continue
+            if (new_wall[box][rim] == 0).sum() + touching[best] < touching.sum() - touching[coarse]:
+                continue                       # it also rests on another coarse structure: not stranded
+            new_wall[piece] = best
+            key = f"{coarse}->{best}"
+            moved[key] = round(moved.get(key, 0.0) + float(piece.sum()) * voxel_mm3 / 1000.0, 3)
+    record["stranded_crumbs_joined_ml"] = moved
+    for tag in fine_tags:
+        record["wall"][tag]["ml"] = _ml(new_wall == tag, voxel_mm3)
+        record["wall"][tag]["pieces"] = len(_pieces(new_wall == tag))
+    root_tags = [PACK_LUMEN_TAG[c] for c in (RIGHT_SINUS, LEFT_SINUS, NONCORONARY_SINUS)]
+    for code, tag in PACK_LUMEN_TAG.items():
+        pieces = _pieces(fine_lumen == code)
+        if pieces:
+            new_lumen[pieces[0]] = tag
+        record["lumen"][tag] = {"ml": _ml(pieces[0], voxel_mm3) if pieces else 0.0,
+                                "left_in_chamber_ml": _ml((fine_lumen == code) & ~(pieces[0] if pieces else False), voxel_mm3),
+                                "from_chamber": int(lumen[pieces[0]].max()) if pieces else None}
+    stray = (fine_lumen == ROOT_UNASSIGNED) | (np.isin(fine_lumen, (RIGHT_SINUS, LEFT_SINUS, NONCORONARY_SINUS))
+                                               & ~np.isin(new_lumen, root_tags))
+    if stray.any() and np.isin(new_lumen, root_tags).any():
+        _, nearest = ndimage.distance_transform_edt(~np.isin(new_lumen, root_tags), return_indices=True)
+        new_lumen[stray] = new_lumen[tuple(nearest)][stray]
+        record["root_voxels_joined_to_nearest_sector"] = int(np.count_nonzero(stray))
+    if not (np.array_equal(new_wall > 0, wall > 0) and np.array_equal(new_lumen > 0, lumen > 0)):
+        raise AssertionError("writing the survey into the fields changed the tissue or the blood mask")
+    return new_lumen, new_wall, record
 
 
 def main() -> int:

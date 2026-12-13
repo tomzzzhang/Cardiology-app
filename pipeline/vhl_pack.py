@@ -39,6 +39,7 @@ from sources import PUBLIC_GIT_LICENSE_STATES, VHL
 from vhl_seed_partition import derive_frame, load_seeds
 from vhl_surface_nets import extract_quads
 from view_candidates import pose_math_check
+import vhl_fine
 import vhl_refine
 import vhl_relabel
 from vhl_relabel import (
@@ -158,6 +159,88 @@ WALLS = {
 }
 assert tuple(WALLS) == WALL_TAGS
 
+# ---------------------------------------------------------------------------
+# SIDE BUILD (branch side/heart0102-finer-structures): the finer structures
+# pipeline/vhl_fine.py finds by rule, written into the two fields after round 7
+# and its gates. Thirteen more structures, each nested under the chamber
+# structure it was taken out of. Tags are this pack's own; they are provisional
+# and are not the vocabulary of vhl_tags.py. Nothing here is clinically vetted.
+#: Blood: tag in the lumen field -> structure. `parent` is the chamber tag.
+FINE_LUMENS = {
+    40: {"short": "LAA", "slug": "left-atrial-appendage-lumen", "parent": 3,
+         "label": "Left atrial appendage lumen (distal part)"},
+    41: {"short": "right sinus", "slug": "aortic-sinus-right-coronary", "parent": 5,
+         "label": "Right coronary aortic sinus (by position)"},
+    42: {"short": "left sinus", "slug": "aortic-sinus-left-coronary", "parent": 5,
+         "label": "Left coronary aortic sinus (by position)"},
+    43: {"short": "non-coronary sinus", "slug": "aortic-sinus-non-coronary", "parent": 5,
+         "label": "Non-coronary aortic sinus (by position)"},
+    47: {"short": "RPA", "slug": "right-pulmonary-artery-lumen", "parent": 6,
+         "label": "Right pulmonary artery lumen (stub)"},
+    48: {"short": "LPA", "slug": "left-pulmonary-artery-lumen", "parent": 6,
+         "label": "Left pulmonary artery origin (closed in the model)"},
+}
+#: Tissue: tag in the wall field and the echo volume -> structure. `parent` is
+#: the wall tag most of it was taken out of; all are myocardium to the beam.
+FINE_WALLS = {
+    32: {"slug": "lv-anterolateral-papillary-muscle", "parent": 1, "echo": (0.55, 0.45),
+         "label": "Anterolateral papillary muscle"},
+    33: {"slug": "lv-posteromedial-papillary-muscle", "parent": 1, "echo": (0.55, 0.45),
+         "label": "Posteromedial papillary muscle"},
+    34: {"slug": "lv-trabeculations", "parent": 1, "echo": (0.55, 0.45),
+         "label": "Left ventricular trabeculations and other intracavitary tissue (unsorted)"},
+    35: {"slug": "rv-anterior-papillary-muscle", "parent": 2, "echo": (0.55, 0.45),
+         "label": "Anterior papillary muscle of the right ventricle (candidate)"},
+    36: {"slug": "rv-septomarginal-trabeculation", "parent": 2, "echo": (0.55, 0.45),
+         "label": "Septomarginal trabeculation (candidate)"},
+    37: {"slug": "rv-trabeculations", "parent": 2, "echo": (0.55, 0.45),
+         "label": "Right ventricular trabeculations and other intracavitary tissue (unsorted)"},
+    38: {"slug": "left-atrial-appendage-wall", "parent": 3, "echo": (0.55, 0.45),
+         "label": "Left atrial appendage wall (distal part)"},
+}
+assert set(FINE_WALLS) == set(vhl_fine.PACK_WALL_TAG.values())
+assert set(FINE_LUMENS) == set(vhl_fine.PACK_LUMEN_TAG.values())
+ALL_LUMENS = {**LUMENS, **FINE_LUMENS}
+ALL_WALLS = {**WALLS, **FINE_WALLS}
+#: What the two great-vessel lumens are called once their parts are taken out.
+FINE_PARENT_LABELS = {"aorta-lumen": "Ascending aorta lumen", "pulmonary-artery-lumen": "Pulmonary trunk lumen"}
+#: Every fine structure's volume in mL, gated like the round-7 volumes above.
+EXPECTED_FINE_ML = {
+    32: 5.23, 33: 4.18, 34: 9.27, 35: 1.38, 36: 2.77, 37: 22.94, 38: 1.86,
+    40: 1.32, 41: 1.45, 42: 0.95, 43: 1.94, 47: 2.3, 48: 0.83,
+}
+#: What each fine structure is and how far the two reviews of 2026-12-12 carried it.
+FINE_BASIS = {
+    32: "the more anterior of the two largest thick bodies standing in the left ventricular cavity (rule 2); "
+        "confirmed by the visual review",
+    33: "the more posterior of the two largest thick bodies standing in the left ventricular cavity (rule 2), "
+        "two-headed; confirmed by the visual review",
+    34: "tissue of the left ventricular free wall or septum inside a 6 mm smooth hull of the cavity, less the two "
+        "papillary muscles (rule 1). Trabeculations, papillary roots and whatever else stands proud of the "
+        "compact wall, unsorted; the visual review refused the single name trabeculae for it",
+    35: "the largest persistent thick body of the right ventricle that touches the free wall and not the septum "
+        "(rule 2). A CANDIDATE: the visual review confirmed it, the method review found the count of right "
+        "ventricular bodies depends on one threshold",
+    36: "the largest persistent thick body of the right ventricle bridging septum and free wall (rule 2). "
+        "A CANDIDATE: the visual review rated it plausible only. The moderator band itself is too thin for the rule",
+    37: "tissue of the right ventricular free wall or septum inside a 6 mm smooth hull of the cavity, less the two "
+        "named bodies (rule 1). Trabeculations, the moderator band and whatever else stands proud of the compact "
+        "wall, unsorted",
+    38: "left atrial wall within 4 mm of the appendage lumen and nearer to it than to the rest of the atrium (rule 3)",
+    40: "the blind finger of the left atrium farthest through the blood from the atrial body, from its tip to its "
+        "neck (rule 3). Distal part only: the orifice is not labelled; confirmed by the visual review",
+    41: "the third of the aortic root, below the sinotubular waist, that faces the right ventricle (rule 4). Named "
+        "by position: no coronary ostium is visible in this specimen. The planes between the three are a partition",
+    42: "the third of the aortic root that faces neither the right ventricle nor both atria (rule 4). Named by "
+        "position: no coronary ostium is visible in this specimen",
+    43: "the third of the aortic root that faces both atria (rule 4). Named by position",
+    47: "the end piece of the pulmonary artery on the patient's right beyond the split, open at a cut (rule 5); "
+        "confirmed by the visual review",
+    48: "the end piece of the pulmonary artery on the patient's left beyond the split (rule 5). It is closed in the "
+        "model, a shallow pouch: the visual review rated the name plausible only",
+}
+assert set(FINE_BASIS) == set(EXPECTED_FINE_ML) == set(FINE_LUMENS) | set(FINE_WALLS)
+
 #: The geometric rule in pipeline/vhl_relabel.py that each derived wall
 #: structure comes from, for its blood_pool_decision.
 DERIVED_WALL_RULES = {
@@ -241,7 +324,7 @@ def dominant_nonzero_downsample(labels: np.ndarray) -> np.ndarray:
     blocks = labels.reshape(RESOLUTION, 2, RESOLUTION, 2, RESOLUTION, 2)
     best_count = np.zeros((RESOLUTION,) * 3, dtype=np.uint8)
     reduced = np.zeros((RESOLUTION,) * 3, dtype=np.uint8)
-    for tag in sorted(WALLS):
+    for tag in sorted(ALL_WALLS):
         count = np.sum(blocks == tag, axis=(1, 3, 5), dtype=np.uint8)
         better = count > best_count
         reduced[better] = tag
@@ -700,6 +783,67 @@ def wall_record(tag: int, topology: dict[str, Any], relabel: dict[str, Any]) -> 
     return _structure(details["slug"], details["label"], False, evidence, topology)
 
 
+def fine_records(structures: list[dict[str, Any]], topology: dict[str, dict[str, Any]],
+                 fine: dict[str, Any]) -> list[dict[str, Any]]:
+    """The thirteen side-build structures, and a closing sentence on each structure they were taken out of."""
+    by_id = {structure["id"]: structure for structure in structures}
+    final = fine["final_ml"]
+    records: list[dict[str, Any]] = []
+    taken: dict[tuple[str, int], list[str]] = {}
+    for kind, vocabulary, parents in (("lumen", FINE_LUMENS, LUMENS), ("wall", FINE_WALLS, WALLS)):
+        for tag, details in vocabulary.items():
+            is_lumen = kind == "lumen"
+            evidence = (
+                ("Blood" if is_lumen else "Tissue") + " because every voxel of it lies in the "
+                + ("round-7 lumen field" if is_lumen else "observer's authored tissue mask")
+                + "; which structure it is was decided by rule in pipeline/vhl_fine.py, a survey made on a side "
+                f"branch and not clinically vetted, as {FINE_BASIS[tag]}; {final[str(tag)]} mL."
+            )
+            record = _structure(details["slug"], details["label"], is_lumen, evidence, topology[details["slug"]])
+            record["parent"] = parents[details["parent"]]["slug"]
+            records.append(record)
+            sources = ({str(details["parent"]): final[str(tag)]} if is_lumen
+                       else fine["applied"]["wall"][str(tag)]["taken_from_wall_ml"])
+            for source, ml in sources.items():
+                if ml >= 0.005:
+                    taken.setdefault((kind, int(source)), []).append(f"{details['label'].lower()} ({ml:g} mL)")
+    for (kind, tag), parts in sorted(taken.items()):
+        slug = (LUMENS if kind == "lumen" else WALLS)[tag]["slug"]
+        by_id[slug]["blood_pool_decision"]["evidence"] += (
+            " SIDE BUILD: pipeline/vhl_fine.py then took out of it " + ", ".join(parts)
+            + f", leaving {final[f'{kind}:{tag}']} mL."
+        )
+        if slug in FINE_PARENT_LABELS:
+            by_id[slug]["display_label"] = FINE_PARENT_LABELS[slug]
+    return records
+
+
+def fine_note_text(fine: dict[str, Any]) -> str:
+    """The side build's paragraph of the modification note, every number measured by this build."""
+    final = fine["final_ml"]
+    survey = fine["survey"]
+    aorta, pulmonary, appendage = survey["aortic_root"], survey["pulmonary_artery"], survey["left_atrial_appendage"]
+    listed = "; ".join(
+        f"{details['label']} {final[str(tag)]} mL" for tag, details in {**FINE_WALLS, **FINE_LUMENS}.items()
+    )
+    return (
+        " FINER STRUCTURES (SIDE BUILD, branch side/heart0102-finer-structures, NOT the reviewed chamber pack): "
+        "thirteen more structures were taken out of the eighteen by the five stated rules of pipeline/vhl_fine.py, "
+        "after round 7 and its gates, each nested under the structure it came from: " + listed + ". "
+        "No voxel changed between tissue and blood. Distances are path lengths through the blood: the aortic "
+        f"waist taken as the sinotubular junction lies {aorta['waist_mm_from_cut']:g} mm from the cut end "
+        f"({aorta['waist_section_mm2']} mm2 against {aorta['widest_toward_valve_mm2']} mm2 in the root), the "
+        f"pulmonary artery divides {pulmonary['split']['mm_from_valve']} mm from the valve, and the appendage label "
+        f"stops {appendage['stop_mm_from_tip']} mm from its tip (decided by the {appendage['stop_decided_by']}). "
+        "The three aortic sinuses are thirds of the whole root named by what they face; no coronary ostium is "
+        "visible. The right ventricular bodies are CANDIDATES. The two unsorted labels are not all trabeculae. "
+        "Two AI reviews on 2026-12-12 (method, and visual in the role of a paediatric cardiologist) shaped the "
+        "rules and are recorded in that module; neither is clinical vetting, and whether any of these labels "
+        "ships is an owner decision that has not been made. Root and vessel dimensions reflect fixation and must "
+        "not be taught as normal."
+    )
+
+
 def _structure(
     slug: str, display: str, is_lumen: bool, evidence: str, topology: dict[str, Any],
 ) -> dict[str, Any]:
@@ -893,6 +1037,7 @@ def build_pack(
     relabel: dict[str, Any],
     refinement: dict[str, Any],
     previous: Path | None,
+    fine: dict[str, Any],
 ) -> dict[str, Any]:
     """Assemble the schema-v0.1 pack document."""
     structures: list[dict[str, Any]] = []
@@ -900,6 +1045,7 @@ def build_pack(
         structures.append(lumen_record(tag, topology[details["slug"]], relabel))
     for tag, details in WALLS.items():
         structures.append(wall_record(tag, topology[details["slug"]], relabel))
+    structures.extend(fine_records(structures, topology, fine))
 
     low = np.min([surface.vertices.min(axis=0) for surface in surfaces], axis=0).astype(np.float64)
     high = np.max([surface.vertices.max(axis=0) for surface in surfaces], axis=0).astype(np.float64)
@@ -914,7 +1060,7 @@ def build_pack(
             "mesh_to_volume does not invert the source-to-pack rotation")
 
     carried = carried_views(previous, structures)
-    modification_note = modification_note_text(relabel, refinement, carried)
+    modification_note = modification_note_text(relabel, refinement, carried) + fine_note_text(fine)
     chain = [
         VHL.source_url,
         f"{SOURCE_PATH} (sha256 {INPUT_SHA256[SOURCE_PATH]})",
@@ -940,9 +1086,11 @@ def build_pack(
             "canonical_variant": (
                 "Single 14-year-old specimen, MR-segmented tissue, no known cardiac history; "
                 "six lumen and six wall identities hand-seeded by one observer, the two septa "
-                "and four valve structures derived from those labels by stated geometric rules"
+                "and four valve structures derived from those labels by stated geometric rules; "
+                "SIDE BUILD with thirteen finer structures found by rule (papillary muscles, intracavitary "
+                "tissue, left atrial appendage, aortic sinuses, pulmonary artery end pieces), not vetted"
             ),
-            "pack_version": "0.3.0",
+            "pack_version": "0.4.0-fine.1",
             "schema_version": "0.1",
         },
         "provenance": source_provenance(modification_note, chain),
@@ -979,7 +1127,7 @@ def build_pack(
                     "echogenicity": details["echo"][0],
                     "attenuation": details["echo"][1],
                 }
-                for tag, details in WALLS.items()
+                for tag, details in ALL_WALLS.items()
             ],
             "scatterer_seed": 20260822,
         },
@@ -1074,13 +1222,34 @@ def build(repo: Path, output: Path, previous: Path | None) -> None:
         flush=True,
     )
 
+    # SIDE BUILD: the finer structures, written into the two fields after every round-7 gate.
+    fine_tissue, fine_lumen, survey = vhl_fine.survey(lumen, wall, pitch, voxel_mm3,
+                                                      rotation=EXPECTED_ROTATION, origin=origin)
+    lumen, wall, applied = vhl_fine.apply_to_fields(lumen, wall, fine_tissue, fine_lumen, voxel_mm3)
+    del fine_tissue, fine_lumen
+    gc.collect()
+    require(set(np.unique(lumen).tolist()) == {0, *ALL_LUMENS},
+            f"fine lumen labels are {sorted(np.unique(lumen).tolist())}, not every tag of {sorted(ALL_LUMENS)}")
+    require(set(np.unique(wall).tolist()) == {0, *ALL_WALLS},
+            f"fine wall labels are {sorted(np.unique(wall).tolist())}, not every tag of {sorted(ALL_WALLS)}")
+    require(np.array_equal(wall > 0, tissue), "fine wall labels do not exactly cover tissue-clean")
+    require(not bool(np.any((lumen > 0) & (wall > 0))), "fine lumen and wall labels overlap")
+    millilitres = lambda labels, tag: round(float(np.count_nonzero(labels == tag) * voxel_mm3 / 1000.0), 2)  # noqa: E731
+    fine_ml = {tag: millilitres(wall, tag) for tag in FINE_WALLS} | {tag: millilitres(lumen, tag) for tag in FINE_LUMENS}
+    require(fine_ml == EXPECTED_FINE_ML, f"fine volumes changed: {fine_ml}, expected {EXPECTED_FINE_ML}")
+    final_ml = {str(tag): ml for tag, ml in fine_ml.items()}
+    final_ml |= {f"lumen:{tag}": millilitres(lumen, tag) for tag in LUMENS}
+    final_ml |= {f"wall:{tag}": millilitres(wall, tag) for tag in WALLS}
+    fine_report = json.loads(json.dumps({"survey": survey, "applied": applied, "final_ml": final_ml}))
+    print(f"validated fine volumes {fine_ml}", flush=True)
+
     rotation, frame = seed_frame(repo)
     print("re-derived observer-seeded cardiac frame; 2/3 recorded checks pass", flush=True)
 
     names: list[str] = []
     vertex_sets: list[np.ndarray] = []
     quad_sets: list[np.ndarray] = []
-    for labels, vocabulary in ((lumen, LUMENS), (wall, WALLS)):
+    for labels, vocabulary in ((lumen, ALL_LUMENS), (wall, ALL_WALLS)):
         for tag, details in vocabulary.items():
             slug = details["slug"]
             vertices, quads = extract_label_quads(labels, tag, slug, origin, pitch, rotation)
@@ -1092,10 +1261,10 @@ def build(repo: Path, output: Path, previous: Path | None) -> None:
 
     reduced = dominant_nonzero_downsample(wall)
     reduced_tags = set(np.unique(reduced).tolist())
-    require(reduced_tags == {0, *WALL_TAGS},
-            f"192^3 wall volume carries {sorted(reduced_tags)}, not every wall tag {sorted(WALL_TAGS)}")
+    require(reduced_tags == {0, *ALL_WALLS},
+            f"192^3 wall volume carries {sorted(reduced_tags)}, not every wall tag {sorted(ALL_WALLS)}")
     print("192^3 echo volume voxels per wall tag: " + ", ".join(
-        f"{tag}={int(np.count_nonzero(reduced == tag)):,}" for tag in WALLS), flush=True)
+        f"{tag}={int(np.count_nonzero(reduced == tag)):,}" for tag in ALL_WALLS), flush=True)
     del tissue, lumen, wall
     gc.collect()
 
@@ -1124,14 +1293,14 @@ def build(repo: Path, output: Path, previous: Path | None) -> None:
         sizes["echo-volume.raw"] = len(raw)
 
         pack = build_pack(surfaces, topologies, rotation, frame, origin, pitch, relabel_report,
-                          refinement, previous)
+                          refinement, previous, fine_report)
         print(f"views: {len(pack['views'])} ({len(pack['views']) - 1} carried over)", flush=True)
         pack_text = json.dumps(pack, indent=2) + "\n"
         (stage / "pack.json").write_text(pack_text)
         sizes["pack.json"] = len(pack_text.encode())
         # The measured record of this build, beside the gitignored staging area
         # rather than inside the pack: it is a report, not an asset.
-        report = {"relabel": relabel_report, "refinement": refinement, "asset_bytes": sizes}
+        report = {"relabel": relabel_report, "fine": fine_report, "refinement": refinement, "asset_bytes": sizes}
         (stage_parent / f"{PACK_ID}.build-report.json").write_text(json.dumps(report, indent=1) + "\n")
 
         output.parent.mkdir(parents=True, exist_ok=True)

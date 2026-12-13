@@ -99,6 +99,36 @@ export const PALETTE: Record<string, number> = {
   'tricuspid-annulus': 0x9fe0b4,
   'aortic-valve-leaflets': 0xe7a8e7,
   'pulmonary-valve-cusps': 0x8fdcd6,
+
+  /*
+   * THE FINER STRUCTURES OF THE SIDE BUILD. *(Added 2026-12-12, side branch.)*
+   *
+   * The side build of the chamber-labelled pack nests seven tissue structures
+   * under the walls they were taken out of. Seven new colours do not exist: a
+   * search over hue, saturation and lightness for colours at least 10 dE2000
+   * from every palette colour after the beam dim, and 14 at full brightness,
+   * found deep reds and raspberries, one brown and a band of greens, and no
+   * more than five that are also clear of one another. Green already means
+   * right atrium. So two values are added and the rest follow the rule the
+   * atrial inlets set:
+   *
+   * - the four named muscle bundles (both left ventricular papillary muscles,
+   *   and the two right ventricular candidates) share one raspberry. They are
+   *   the same kind of thing, each stands in a different place, and the
+   *   pointer supplies the name;
+   * - the appendage wall is a brown, the dark relative of its atrium's gold;
+   * - the two unsorted layers take their free wall's colour exactly. Nothing
+   *   has been sorted in them, and a colour of their own would claim it had.
+   *
+   * The six new blood structures are blood-coloured like every lumen.
+   */
+  'lv-anterolateral-papillary-muscle': 0xbd0561,
+  'lv-posteromedial-papillary-muscle': 0xbd0561,
+  'rv-anterior-papillary-muscle': 0xbd0561,
+  'rv-septomarginal-trabeculation': 0xbd0561,
+  'left-atrial-appendage-wall': 0xae7013,
+  'lv-trabeculations': 0xd94f4f,
+  'rv-trabeculations': 0x4f8fd9,
 };
 
 export const BLOOD_POOL_COLOUR = 0x8fbcd8;

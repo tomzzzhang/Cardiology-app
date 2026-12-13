@@ -98,7 +98,7 @@ const PUBLIC_GIT_RIGHTS_APPROVALS = new Map<string, PublicGitRightsApproval>([
     license: 'CC-BY-NC-4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/',
     licenseState: 'non_commercial',
-    assetFingerprint: 'c2ad0672979f61bfae4c385982d220f48e2685221f23baacb90b2549376daedf',
+    assetFingerprint: 'd4f046ff9005c35bfba1479088c662fcd45c65054b80c4d30ed5876fe1f78b40',
   }],
   ['stub', {
     sourceUrl: 'https://github.com/tomzzzhang/Cardiology-app',

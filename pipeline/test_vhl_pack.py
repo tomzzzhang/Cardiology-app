@@ -101,12 +101,16 @@ class MetadataPolicyTests(unittest.TestCase):
         self.assertIn("HAND-SEEDED DERIVATIVE", self.pack_note)
         self.assertIn("Every one of the eighteen structure identities", self.pack_note)
         structures = self.pack["meshes"]["structures"]
-        self.assertEqual(len(structures), 18)
+        # The side build nests thirteen finer structures under the eighteen.
+        self.assertEqual(len(structures), 31)
         self.assertEqual(
             [structure["id"] for structure in structures],
             [details["slug"] for details in subject.LUMENS.values()]
-            + [details["slug"] for details in subject.WALLS.values()],
+            + [details["slug"] for details in subject.WALLS.values()]
+            + [details["slug"] for details in subject.FINE_LUMENS.values()]
+            + [details["slug"] for details in subject.FINE_WALLS.values()],
         )
+        self.assertTrue(all(structure["parent"] is None for structure in structures[:18]))
         self.assertTrue(all(
             structure["blood_pool_decision"]["basis"] == "authored"
             for structure in structures
@@ -137,9 +141,35 @@ class MetadataPolicyTests(unittest.TestCase):
         for label in ("mitral-annulus", "tricuspid-annulus"):
             self.assertNotIn("valve", by_id[label]["display_label"].lower())
         labels = {entry["id"]: entry["structure"] for entry in self.pack["echo_volume"]["labels"]}
-        self.assertEqual(labels, {tag: details["slug"] for tag, details in subject.WALLS.items()})
-        self.assertEqual(self.pack["meta"]["pack_version"], "0.3.0")
+        self.assertEqual(labels, {tag: details["slug"] for tag, details in subject.ALL_WALLS.items()})
+        self.assertEqual(self.pack["meta"]["pack_version"], "0.4.0-fine.1")
         self.assertEqual(len(self.pack["views"]), 11)
+
+    def test_the_side_build_structures_say_what_they_are_and_are_not(self) -> None:
+        by_id = {structure["id"]: structure for structure in self.pack["meshes"]["structures"]}
+        for vocabulary, parents, is_lumen in ((subject.FINE_LUMENS, subject.LUMENS, True),
+                                              (subject.FINE_WALLS, subject.WALLS, False)):
+            for details in vocabulary.values():
+                structure = by_id[details["slug"]]
+                self.assertEqual(structure["parent"], parents[details["parent"]]["slug"])
+                self.assertEqual(structure["blood_pool"], is_lumen)
+                evidence = structure["blood_pool_decision"]["evidence"]
+                self.assertIn("pipeline/vhl_fine.py", evidence)
+                self.assertIn("not clinically vetted", evidence)
+                self.assertRegex(evidence, r"\d+(\.\d+)? mL\.$")
+        for slug in ("rv-anterior-papillary-muscle", "rv-septomarginal-trabeculation"):
+            self.assertIn("candidate", by_id[slug]["display_label"].lower())
+        for slug in ("aortic-sinus-right-coronary", "aortic-sinus-left-coronary", "aortic-sinus-non-coronary"):
+            self.assertIn("by position", by_id[slug]["display_label"])
+        for slug in ("lv-trabeculations", "rv-trabeculations"):
+            self.assertIn("unsorted", by_id[slug]["display_label"])
+        self.assertEqual(by_id["aorta-lumen"]["display_label"], "Ascending aorta lumen")
+        self.assertEqual(by_id["pulmonary-artery-lumen"]["display_label"], "Pulmonary trunk lumen")
+        self.assertIn("SIDE BUILD", by_id["lv-myocardium"]["blood_pool_decision"]["evidence"])
+        self.assertIn("FINER STRUCTURES (SIDE BUILD", self.pack_note)
+        self.assertIn("neither is clinical vetting", self.pack_note)
+        self.assertIn("no coronary ostium is visible", self.pack_note)
+        self.assertEqual(self.pack["provenance"]["vetted"]["status"], "draft")
 
 
 if __name__ == "__main__":

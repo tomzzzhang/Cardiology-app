@@ -148,7 +148,26 @@ describe('the pack declares the hierarchy, and the engine is told nothing', () =
   it('every other pack declares a flat list, and the engine must cope with that', () => {
     for (const { id, pack } of everyPack()) {
       if (id === 'anatomy-bodyparts3d-heart' || id === 'stub') continue;
+      // The side build of the chamber pack nests its finer structures; see below.
+      if (id === 'normal-vhl-heart0102-chambers') continue;
       expect(pack.meshes.structures.every((s) => s.parent === null), id).toBe(true);
+    }
+  });
+
+  it('the side build of the chamber pack nests thirteen finer structures under drawable parents', () => {
+    // No groups here: a papillary muscle sits under the free wall it was taken
+    // out of, and that wall is itself a mesh. Hiding the wall hides the muscle.
+    const pack = everyPack().find((entry) => entry.id === 'normal-vhl-heart0102-chambers')!.pack;
+    const byId = new Map(pack.meshes.structures.map((s) => [s.id, s]));
+    const roots = pack.meshes.structures.filter((s) => s.parent === null);
+    const children = pack.meshes.structures.filter((s) => s.parent !== null);
+    expect(roots).toHaveLength(18);
+    expect(children).toHaveLength(13);
+    for (const child of children) {
+      const parent = byId.get(child.parent!)!;
+      expect(parent.parent, child.id).toBeNull();
+      expect(parent.mesh_node, child.id).not.toBeNull();
+      expect(parent.blood_pool, child.id).toBe(child.blood_pool);
     }
   });
 });
